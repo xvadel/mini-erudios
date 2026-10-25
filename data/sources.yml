@@ -1,9 +1,110 @@
-# Allow-list of ingestion sources. Human fills this in before M1.
-# Each entry MUST include a license note.
-# Example format:
-# - url: https://docs.python.org/3/
-#   type: docs          # article | docs | repo
-#   name: Python 3 Docs
-#   license: PSF License (permissive, academic use OK)
-#   rss: null
-sources: []
+# data/sources.yml — allow-list for mini-erudios ingestion (M1)
+#
+# HONESTY NOTE (read before running M1)
+# - Only the site/repo identities below were checked by me. I did NOT verify exact feed URLs,
+#   robots.txt rules, or licenses. Every such field is marked unverified on purpose.
+# - M1 must therefore: (1) auto-discover feeds from each site's <link rel="alternate"> tags or sitemap,
+#   (2) check robots.txt before any fetch, (3) print a verification report. A source whose feed or
+#   robots check fails is SKIPPED, never guessed.
+# - YOU confirm each license_note against the site's own terms/LICENSE before the report is written.
+#
+# Fields: name, type[article|docs|repo], site (or github_query), include_prefixes (docs only),
+#         limit (max docs), since (ISO date, optional), coverage (topic hints for the taxonomy),
+#         license_note, verified: {feed, robots, license}
+
+sources:
+
+  # ---------- Engineering blogs (articles with dates -> good for trending) ----------
+  - name: "Hugging Face Blog"
+    type: article
+    site: "https://huggingface.co/blog"
+    limit: 60
+    coverage: [llm, fine-tuning, open-models, embeddings]
+    license_note: "UNVERIFIED — check site terms; academic use, link back to source"
+    verified: {feed: false, robots: false, license: false}
+
+  - name: "Lil'Log (Lilian Weng)"
+    type: article
+    site: "https://lilianweng.github.io"
+    limit: 40
+    coverage: [llm-agents, rag, transformers, rlhf, prompting]
+    license_note: "UNVERIFIED — personal blog, academic use, link back"
+    verified: {feed: false, robots: false, license: false}   # a third-party blogroll lists a public feed for this domain
+
+  - name: "Hamel Husain"
+    type: article
+    site: "https://hamel.dev"
+    limit: 50
+    coverage: [evals, llm-apps, fine-tuning]
+    license_note: "UNVERIFIED — personal blog, academic use, link back"
+    verified: {feed: false, robots: false, license: false}   # third-party blogroll lists a public feed
+
+  - name: "Chip Huyen"
+    type: article
+    site: "https://huyenchip.com"
+    limit: 50
+    coverage: [mlops, ai-engineering, llm-apps, data]
+    license_note: "UNVERIFIED — personal blog, academic use, link back"
+    verified: {feed: false, robots: false, license: false}   # third-party blogroll lists a public feed
+
+  - name: "Eugene Yan"
+    type: article
+    site: "https://eugeneyan.com"
+    limit: 60
+    coverage: [recommender-systems, llm-patterns, evals, ml-systems]
+    license_note: "UNVERIFIED — personal blog, academic use, link back"
+    verified: {feed: false, robots: false, license: false}
+
+  - name: "Simon Willison's Weblog"
+    type: article
+    site: "https://simonwillison.net"
+    limit: 60
+    since: "2025-01-01"          # many posts are short link posts; the < 200 words filter will drop them
+    coverage: [llm-tools, prompting, agents, security]
+    license_note: "UNVERIFIED — personal blog, academic use, link back"
+    verified: {feed: false, robots: false, license: false}
+
+  # ---------- Official docs (stable pages, clear structure) ----------
+  - name: "Python Docs — Tutorial"
+    type: docs
+    site: "https://docs.python.org/3/"
+    include_prefixes: ["/3/tutorial/"]
+    limit: 40
+    coverage: [python]
+    license_note: "UNVERIFIED — believed PSF-licensed docs; confirm on docs.python.org/3/license.html"
+    verified: {feed: false, robots: false, license: false}
+
+  - name: "FastAPI Docs — Tutorial"
+    type: docs
+    site: "https://fastapi.tiangolo.com"
+    include_prefixes: ["/tutorial/"]
+    limit: 60
+    coverage: [backend, apis, python, pydantic]
+    license_note: "UNVERIFIED — believed MIT (repo); confirm LICENSE in the fastapi repo"
+    verified: {feed: false, robots: false, license: false}
+
+  # ---------- GitHub READMEs via the official REST search API (one README = one doc) ----------
+  # A single repo gives one document, so we use topic queries to collect many repos.
+  - name: "GitHub: RAG repos"
+    type: repo
+    github_query: "topic:rag stars:>1000"
+    limit: 40
+    coverage: [rag, vector-db, embeddings]
+    license_note: "READMEs carry each repo's own license; store license field per repo from the API"
+    verified: {feed: true, robots: true, license: false}      # official API, no scraping
+
+  - name: "GitHub: LLM agent repos"
+    type: repo
+    github_query: "topic:llm-agent stars:>1000"
+    limit: 40
+    coverage: [llm-agents, tool-calling, mcp]
+    license_note: "per-repo license from the API"
+    verified: {feed: true, robots: true, license: false}
+
+  - name: "GitHub: recommender-system repos"
+    type: repo
+    github_query: "topic:recommender-system stars:>500"
+    limit: 40
+    coverage: [recommender-systems, collaborative-filtering, ranking]
+    license_note: "per-repo license from the API"
+    verified: {feed: true, robots: true, license: false}
