@@ -1,0 +1,9 @@
+# Allow-list of ingestion sources. Human fills this in before M1.
+# Each entry MUST include a license note.
+# Example format:
+# - url: https://docs.python.org/3/
+#   type: docs          # article | docs | repo
+#   name: Python 3 Docs
+#   license: PSF License (permissive, academic use OK)
+#   rss: null
+sources: []

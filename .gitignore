@@ -1,10 +1,22 @@
-# Python-generated files
+# Python
 __pycache__/
 *.py[oc]
 build/
 dist/
 wheels/
 *.egg-info
+.venv/
 
-# Virtual environments
-.venv
+# Project-specific
+.env
+data/raw/
+logs/
+reports/*.png
+reports/*.json
+reports/*.md
+*.db
+*.sqlite
+
+# OS
+.DS_Store
+Thumbs.db
