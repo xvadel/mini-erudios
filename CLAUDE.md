@@ -1,4 +1,4 @@
-# CLAUDE.md — mini-erudios v3 (branch: feat/mini-erudios)
+# CLAUDE.md — mini-erudios v3 (standalone repo)
 
 ## 1. Context
 - Individual university project, graded in TWO courses. Each course has its own deliverable (see section 12):
@@ -9,8 +9,8 @@
     with the techniques from the lectures; many accounts with different behaviours are acceptable; plus a **data analysis on the final data**
     (e.g. what content is trending in the current period).
 - Report and demo language: **English**.
-- The full Erudios roadmap is paused at W1. After the defense this branch is merged or dropped, so all code goes into the shared
-  engine package `backend/src/erudios/`. Nothing throwaway.
+- This is a **standalone repo**, structurally compatible with the main Erudios repo (same package name `erudios`, same layout
+  under `backend/src/erudios/`). After the defense it can be imported into Erudios or dropped; nothing is throwaway.
 
 ## 2. Product
 **mini-erudios = adaptive docs-reading website.**
@@ -99,7 +99,10 @@ docs/mini/
 ```
 
 ## 10. Git
-- Only on `feat/mini-erudios`. Small commits; message = what + why (no "fix"/"update"). CI: `ruff check` + `pytest` + `scripts/check_traceability.py`.
+- Only branch is `main`. Commit directly to `main` in small commits; message = what + why (no "fix"/"update").
+- Run `ruff check` + `pytest` before **every** commit; never commit a red state.
+- When a milestone's acceptance criteria are met, create a tag and push it: `git tag m0-done && git push --tags`.
+- CI: `ruff check` + `pytest` + `scripts/check_traceability.py`.
 
 ## 11. Definition of done (every milestone)
 - [ ] tests green, ruff clean

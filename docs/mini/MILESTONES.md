@@ -34,7 +34,7 @@ Copy each **PROMPT** into Claude Code as-is. Do not start N+1 before N meets its
 ## M0 — Scaffold, docs folders, traceability (1 session)
 **PROMPT**
 ```
-Read CLAUDE.md fully. On branch feat/mini-erudios create the layout in section 9 (empty packages with __init__.py), pyproject via uv (Python 3.12; 
+Read CLAUDE.md fully. In this standalone repo, on branch main, create the layout in section 9 (empty packages with __init__.py), pyproject via uv (Python 3.12; 
 deps: fastapi, uvicorn, jinja2, itsdangerous, argon2-cffi, numpy, pandas, matplotlib, pydantic, httpx, pyyaml, feedparser, trafilatura, pytest, ruff; 
 optional groups: "embeddings" = sentence-transformers, "analytics" = scikit-learn), .env.example (LLM key, TAVILY_API_KEY, GITHUB_TOKEN, SESSION_SECRET), 
 .gitignore, Makefile (test, lint, eval, ingest, serve, bots, analytics, trace), GitHub Actions (ruff + pytest + traceability). 
