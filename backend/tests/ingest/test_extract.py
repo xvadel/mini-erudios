@@ -1,4 +1,4 @@
-from erudios.ingest.extract import extract_html, normalise_whitespace
+from erudios.ingest.extract import clean_extracted_text, extract_html, normalise_whitespace
 
 
 def test_normalise_whitespace():
@@ -40,3 +40,45 @@ def test_extract_html_rejects_short_doc():
 
     result = extract_html(html, "https://example.com/short")
     assert result is None
+
+
+def test_clean_extracted_text_pilcrow():
+    """Pilcrow (¶) characters are stripped from extracted text."""
+    text = "Introduction¶\nThis is content. More content here."
+    cleaned = clean_extracted_text(text)
+    assert "¶" not in cleaned
+    assert "Introduction" in cleaned
+    assert "This is content" in cleaned
+
+
+def test_clean_extracted_text_read_time_line():
+    """'[ tags ] · N min read' header lines are removed."""
+    text = "[ eval learning cybersecurity ] · 19 min read\nHow do we evaluate models?"
+    cleaned = clean_extracted_text(text)
+    assert "19 min read" not in cleaned
+    assert "How do we evaluate models?" in cleaned
+
+    # Also works without leading tags
+    text2 = "13 min read\nTranslations: Korean"
+    cleaned2 = clean_extracted_text(text2)
+    assert "13 min read" not in cleaned2
+    assert "Translations" in cleaned2
+
+
+def test_clean_extracted_text_date_line():
+    """Standalone leading date lines like '28th October 2026' are removed."""
+    text = "28th October 2026\nIn general, LLM performance is multidimensional."
+    cleaned = clean_extracted_text(text)
+    assert "28th October 2026" not in cleaned
+    assert "LLM performance" in cleaned
+
+    text2 = "28th October 2026 - Link Blog\nSome article content."
+    cleaned2 = clean_extracted_text(text2)
+    assert "28th October 2026" not in cleaned2
+    assert "Some article content" in cleaned2
+
+    text3 = "Wednesday, 28th October 2026\nIn general, LLM performance is multidimensional."
+    cleaned3 = clean_extracted_text(text3)
+    assert "28th October 2026" not in cleaned3
+    assert "Wednesday" not in cleaned3
+    assert "LLM performance" in cleaned3

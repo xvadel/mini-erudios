@@ -5,6 +5,7 @@ Text extraction from raw HTML using trafilatura.
 
 Applies:
   - trafilatura extraction with metadata
+  - Post-extraction cleaning (pilcrow, read-time lines, date lines)
   - Rejection of docs < 200 words
   - Whitespace normalisation before returning
 
@@ -30,6 +31,44 @@ class ExtractResult:
 
 
 _WS_RE = re.compile(r"\s+")
+
+# Pilcrow (¶) section anchors — strip character and surrounding horizontal whitespace
+_PILCROW_RE = re.compile(r"[ \t]*¶[ \t]*")
+
+# Leading tag + read-time line: "[ eval learning cybersecurity ] · 19 min read"
+# Must be at start of text (possibly after whitespace).
+# Pattern: optional "[...] ·" then "<N> min read" — drop the whole line.
+_READ_TIME_LINE_RE = re.compile(
+    r"^\s*(\[[^\]]*\]\s*[·•]\s*)?\d+\s+min\s+read\s*\n?",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+# Leading date line: "28th October 2026", "Wednesday, 28th October 2026", "1st Jan 2024 -", "March 15 2025"
+# Matches an optional day of week, then ordinal day OR month name first, then rest of date.
+_DATE_LINE_RE = re.compile(
+    r"^\s*(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)[a-z]*,?\s*)?(?:\d{1,2}(?:st|nd|rd|th)?\s+\w+\s+\d{4}|\w+\s+\d{1,2}(?:st|nd|rd|th)?\s*,?\s*\d{4})[^\n]*\n?",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def clean_extracted_text(text: str) -> str:
+    """Remove extraction artefacts from trafilatura output.
+
+    Strips:
+    1. Pilcrow (¶) section anchor characters
+    2. Leading tag/category + read-time lines ("[ eval ] · 19 min read")
+    3. Leading standalone date lines ("28th October 2026", "Wednesday, 28th October 2026")
+    """
+    # 1. Pilcrow anchors
+    text = _PILCROW_RE.sub("", text)
+    # 2 & 3. Read-time and date header lines near start of text
+    for _ in range(3):
+        prev = text
+        text = _READ_TIME_LINE_RE.sub("", text, count=1)
+        text = _DATE_LINE_RE.sub("", text, count=1)
+        if text == prev:
+            break
+    return text.strip()
 
 
 def normalise_whitespace(text: str) -> str:
@@ -59,6 +98,8 @@ def extract_html(
     if not raw:
         return None
 
+    # Clean before word-count so short-after-clean docs are rejected
+    raw = clean_extracted_text(raw)
     text = normalise_whitespace(raw)
     words = text.split()
     if len(words) < min_words:
