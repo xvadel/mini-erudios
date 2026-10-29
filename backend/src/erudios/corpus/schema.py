@@ -11,6 +11,7 @@ across re-ingestion runs.
 from __future__ import annotations
 
 import hashlib
+import re
 import urllib.parse
 from datetime import datetime
 from typing import Literal
@@ -45,7 +46,9 @@ def canonicalize_url(url: str) -> str:
     parsed = urllib.parse.urlparse(url)
     scheme = parsed.scheme.lower()
     netloc = parsed.netloc.lower()
-    path = parsed.path.rstrip("/") or "/"
+    # Collapse consecutive slashes in path (e.g. //2025/ → /2025/)
+    path = re.sub(r"/{2,}", "/", parsed.path)
+    path = path.rstrip("/") or "/"
 
     qs_pairs = [
         (k, v)

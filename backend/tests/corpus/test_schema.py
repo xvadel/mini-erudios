@@ -18,6 +18,14 @@ def test_canonicalize_url():
     assert canonicalize_url("https://example.com/") == "https://example.com/"
     assert canonicalize_url("https://example.com") == "https://example.com/"
 
+    # Collapse consecutive slashes in path (huyenchip.com//2025/...)
+    assert canonicalize_url("https://huyenchip.com//2025/01/16/ai-engineering-pitfalls.html") == \
+        "https://huyenchip.com/2025/01/16/ai-engineering-pitfalls.html"
+
+    # Collapse consecutive slashes (eugeneyan.com//writing/...)
+    assert canonicalize_url("https://eugeneyan.com//writing/cybersecurity-evals/") == \
+        "https://eugeneyan.com/writing/cybersecurity-evals"
+
 
 def test_document_from_text():
     sample_text = "word " * 250
