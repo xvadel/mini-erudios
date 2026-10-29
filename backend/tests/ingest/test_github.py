@@ -5,6 +5,7 @@ import httpx
 import pytest
 from erudios.ingest import fetch as fetch_mod
 from erudios.ingest import github as github_mod
+from erudios.ingest.github import clean_readme
 
 
 @pytest.fixture(autouse=True)
@@ -84,3 +85,64 @@ def test_fetch_readme():
     client = httpx.Client(transport=httpx.MockTransport(handler))
     result = github_mod.fetch_readme("owner/repo1", client)
     assert result == readme_text
+
+
+def test_clean_readme():
+    """Badges, HTML tags, bare URLs, and inline links are cleaned from README text."""
+    raw = """\
+# My Awesome Project
+
+<div align="center">
+<img src="logo.png" width="200">
+</div>
+
+[![Stars](https://img.shields.io/github/stars/owner/repo?style=social)](https://github.com/owner/repo)
+![Build Status](https://img.shields.io/travis/owner/repo/main.svg)
+![Coverage](https://img.shields.io/codecov/c/github/owner/repo)
+
+https://github.com/owner/repo
+https://img.shields.io/badge/license-MIT-green.svg
+
+## Introduction
+
+This library provides [fast retrieval](https://example.com/docs) of embeddings.
+See the [documentation](https://docs.example.com) for more details.
+
+## Installation
+
+Run the following command to install:
+
+```
+pip install mylib
+```
+
+## Features
+
+- High performance vector search
+- Supports multiple backends
+- Easy to use API
+"""
+    cleaned = clean_readme(raw)
+
+    # HTML tags removed
+    assert "<div" not in cleaned
+    assert "<img" not in cleaned
+
+    # Badge images removed (shields.io)
+    assert "img.shields.io" not in cleaned
+    assert "![" not in cleaned
+
+    # Bare URLs dropped
+    assert "https://github.com/owner/repo\n" not in cleaned
+
+    # Inline link text preserved, URL dropped
+    assert "fast retrieval" in cleaned
+    assert "documentation" in cleaned
+    assert "https://example.com/docs" not in cleaned
+
+    # Headings preserved
+    assert "# My Awesome Project" in cleaned
+    assert "## Introduction" in cleaned
+
+    # Content preserved
+    assert "High performance vector search" in cleaned

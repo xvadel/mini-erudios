@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re as _re
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -157,3 +158,40 @@ def fetch_readme(full_name: str, client: httpx.Client) -> str | None:
         except Exception:
             return None
     return content or None
+
+
+# Compiled patterns for README cleaning
+_HTML_TAG = _re.compile(r"<[^>]+>")
+# Image/badge: ![alt](url) — drop entirely (including shields.io badges)
+_MD_IMAGE = _re.compile(r"!\[[^\]]*\]\([^)]*\)")
+# Inline link: [text](url) → keep text only
+_MD_LINK = _re.compile(r"\[([^\]]+)\]\([^)]+\)")
+# Bare URL on its own (http/https at start of non-whitespace token)
+_BARE_URL_LINE = _re.compile(r"^\s*(https?://\S+)\s*$")
+# 3+ consecutive blank lines → 2 blank lines
+_MULTI_BLANK = _re.compile(r"\n{3,}")
+
+
+def clean_readme(text: str) -> str:
+    """Clean raw README markdown for corpus storage.
+
+    Steps (in order):
+    1. Remove HTML tags (e.g. <div>, <img>, <a href="...">)
+    2. Remove image/badge markdown: ![alt](url)
+    3. Replace inline links [text](url) → text
+    4. Drop lines that consist only of a bare URL
+    5. Collapse 3+ blank lines to 2
+    6. Strip leading/trailing whitespace
+    """
+    # 1. Strip HTML tags
+    text = _HTML_TAG.sub("", text)
+    # 2. Remove images/badges (including shields.io)
+    text = _MD_IMAGE.sub("", text)
+    # 3. Inline links → link text
+    text = _MD_LINK.sub(r"\1", text)
+    # 4. Drop bare-URL lines
+    lines = [ln for ln in text.splitlines() if not _BARE_URL_LINE.match(ln)]
+    text = "\n".join(lines)
+    # 5. Collapse excessive blank lines
+    text = _MULTI_BLANK.sub("\n\n", text)
+    return text.strip()

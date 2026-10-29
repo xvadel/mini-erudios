@@ -31,7 +31,7 @@ from erudios.ingest.fetch import (
     fetch,
     robots_allows,
 )
-from erudios.ingest.github import fetch_readme, search_repos
+from erudios.ingest.github import clean_readme, fetch_readme, search_repos
 from erudios.ingest.sources import Source
 from erudios.ingest.store import Corpus
 
@@ -261,6 +261,8 @@ def ingest_repo_source(
             report.rejections.append(RejectionRecord(repo.html_url, "no_readme"))
             continue
 
+        # Clean README before word-counting: strip HTML, badges, bare URLs
+        readme_text = clean_readme(readme_text)
         report.docs_fetched += 1
         words = readme_text.split()
         if len(words) < 200:
