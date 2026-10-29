@@ -4,7 +4,7 @@ erudios/ingest/fetch.py
 HTTP fetching layer with:
   - URL canonicalization (strip utm_*, fragment, trailing slash)
   - robots.txt enforcement
-  - Per-domain throttle (≥1 s, or Crawl-delay if larger)
+  - Per-domain throttle (>=1 s, or Crawl-delay if larger)
   - Disk cache under data/raw/ (keyed by sha1 of canonical URL)
     Cached: page bodies, robots.txt, feeds, sitemaps, 404s, robots-disallowed URLs
   - Feed auto-discovery for article sources (RSS/Atom via <link rel="alternate">)
@@ -12,6 +12,7 @@ HTTP fetching layer with:
   - Link-depth-1 fallback for docs sources when no sitemap is found
   - Descriptive User-Agent
   - No Authorization headers are ever stored or logged
+  - --refresh flag: delete cache entries before re-fetching
 
 IMPORTANT: GITHUB_TOKEN is handled in github.py; this module never touches it.
 """
@@ -43,6 +44,18 @@ _CACHE_ROOT = Path(__file__).parent.parent.parent.parent.parent / "data" / "raw"
 _DISALLOWED_SENTINEL = "__DISALLOWED__"
 _NOT_FOUND_SENTINEL = "__404__"
 
+# When True, all cache entries are deleted before re-fetching (set by --refresh)
+_refresh_mode: bool = False
+
+
+def set_refresh_mode(enabled: bool) -> None:
+    """Enable/disable refresh mode: when True, cache is bypassed and overwritten."""
+    global _refresh_mode
+    _refresh_mode = enabled
+    if enabled:
+        # Also reset in-process robots cache so robots.txt is re-fetched
+        _robots_cache.clear()
+
 
 def url_id(url: str) -> str:
     """Return sha1 of the canonical URL — used as a cache key and document id."""
@@ -61,6 +74,9 @@ def _cache_path(cache_key: str, kind: str) -> Path:
 
 
 def _read_cache(cache_key: str, kind: str) -> bytes | None:
+    """Return cached bytes or None.  Returns None in refresh mode (cache bypassed)."""
+    if _refresh_mode:
+        return None
     p = _cache_path(cache_key, kind)
     if p.is_file():
         return p.read_bytes()
@@ -98,24 +114,33 @@ def _throttle(netloc: str, crawl_delay: float = MIN_DELAY) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Network request counter
+# Network request counter + URL log
 # ---------------------------------------------------------------------------
 
 _network_request_count = 0
+_network_request_urls: list[str] = []
 
 
 def reset_request_count() -> None:
-    global _network_request_count
+    global _network_request_count, _network_request_urls
     _network_request_count = 0
+    _network_request_urls = []
 
 
 def get_request_count() -> int:
     return _network_request_count
 
 
-def increment_request_count(n: int = 1) -> None:
+def get_request_urls() -> list[str]:
+    """Return a copy of all URLs that triggered a real network request."""
+    return list(_network_request_urls)
+
+
+def increment_request_count(url: str = "") -> None:
     global _network_request_count
-    _network_request_count += n
+    _network_request_count += 1
+    if url:
+        _network_request_urls.append(url)
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +164,7 @@ def _get_robots(netloc: str, scheme: str, client: httpx.Client) -> urllib.robotp
     else:
         _throttle(netloc)
         try:
-            increment_request_count()
+            increment_request_count(robots_url)
             r = client.get(robots_url, timeout=10)
             body = r.text if r.status_code == 200 else ""
             _write_cache(cache_key, "robots", body.encode("utf-8"))
@@ -210,7 +235,7 @@ def fetch(url: str, client: httpx.Client, *, kind: str = "pages") -> FetchResult
     delay = crawl_delay_for(canon, client)
     _throttle(parsed.netloc, delay)
 
-    increment_request_count()
+    increment_request_count(canon)
     try:
         r = client.get(canon, timeout=20, follow_redirects=True)
     except Exception as exc:

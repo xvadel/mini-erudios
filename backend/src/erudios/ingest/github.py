@@ -77,7 +77,7 @@ def _gh_get(url: str, client: httpx.Client, *, cache_kind: str = "github") -> di
         return json.loads(cached.decode())
 
     time.sleep(_GH_DELAY)
-    increment_request_count()
+    increment_request_count(url)
 
     try:
         r = client.get(url, headers=_gh_headers(), timeout=20)
@@ -92,7 +92,7 @@ def _gh_get(url: str, client: httpx.Client, *, cache_kind: str = "github") -> di
         retry_after = int(r.headers.get("Retry-After", "60"))
         logger.warning("GitHub 429 — waiting %s s before retry for %s", retry_after, url)
         time.sleep(retry_after)
-        increment_request_count()
+        increment_request_count(url)
         r = client.get(url, headers=_gh_headers(), timeout=20)
         if not r.is_success:
             return None
@@ -106,8 +106,8 @@ def _gh_get(url: str, client: httpx.Client, *, cache_kind: str = "github") -> di
 
 
 def search_repos(query: str, limit: int, client: httpx.Client) -> list[RepoInfo]:
-    """Search GitHub for repos matching *query*, returning up to 2×limit candidates."""
-    per_page = min(100, limit * 2)
+    """Search GitHub for repos matching *query*, returning up to *limit* candidates."""
+    per_page = min(100, limit)
     query_encoded = query.replace(" ", "+")
     url = f"{_GH_SEARCH}?q={query_encoded}&sort=stars&order=desc&per_page={per_page}"
 

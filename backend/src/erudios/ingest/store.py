@@ -75,3 +75,11 @@ class Corpus:
     def count(self) -> int:
         self._ensure_loaded()
         return len(self._known)
+
+    def count_for_source(self, source_name: str) -> int:
+        self._ensure_loaded()
+        path = _CORPUS_ROOT / f"{_slug(source_name)}.jsonl"
+        if not path.exists():
+            return 0
+        with path.open("r", encoding="utf-8") as f:
+            return sum(1 for line in f if line.strip())

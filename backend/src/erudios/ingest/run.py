@@ -4,11 +4,14 @@ erudios/ingest/run.py
 Per-source ingestion orchestrator.  Called by __main__.py.
 
 For each Source:
-  - article: discover feed → filter by since/limit → fetch pages → extract
-  - docs:    discover sitemap (or depth-1 links) → filter by limit → fetch pages → extract
-  - repo:    GitHub search → fetch README per repo → convert markdown text
+  - article: discover feed -> filter by since/limit -> fetch pages -> extract
+  - docs:    discover sitemap (or depth-1 links) -> filter by limit -> fetch pages -> extract
+  - repo:    GitHub search -> fetch README per repo -> convert markdown text
 
 Produces a SourceReport for every source.
+
+Limit semantics: `limit` is the maximum number of STORED documents per source.
+  For each source we keep consuming candidates until `limit` stored or candidates exhausted.
 """
 
 from __future__ import annotations
@@ -114,11 +117,17 @@ def ingest_article_source(
     entries = parse_feed(fr.body, feed_url)
     entries = filter_entries(entries, Source(
         name=source.name, type=source.type, site=source.site,
-        limit=effective_limit, since=source.since,
+        # Pass a large limit here — we filter by stored count below
+        limit=effective_limit * 4 if effective_limit < 1000 else effective_limit,
+        since=source.since,
     ))
 
+    already_stored = corpus.count_for_source(source.name)
     now = datetime.now(tz=UTC)
     for entry in entries:
+        if report.docs_stored + already_stored >= effective_limit:
+            break
+
         page_fr = fetch(entry.url, client, kind="pages")
         if page_fr.disallowed:
             report.rejections.append(RejectionRecord(entry.url, "robots"))
@@ -175,10 +184,14 @@ def ingest_docs_source(
     if not urls:
         report.rejections.append(RejectionRecord(source.site, "no_sitemap_or_links_found"))
 
-    urls = urls[:effective_limit]
+    already_stored = corpus.count_for_source(source.name)
     now = datetime.now(tz=UTC)
 
+    # Consume candidates until limit STORED, not limit candidates
     for url in urls:
+        if report.docs_stored + already_stored >= effective_limit:
+            break
+
         page_fr = fetch(url, client, kind="pages")
         if page_fr.disallowed:
             report.rejections.append(RejectionRecord(url, "robots"))
@@ -224,16 +237,20 @@ def ingest_repo_source(
     report = SourceReport(source_name=source.name, feed_url="https://api.github.com/search/repositories", robots_allows=True, docs_fetched=0, docs_stored=0)
     effective_limit = min(source.limit, limit_per_source)
 
-    repos = search_repos(source.github_query, effective_limit, client)
+    # Request 2× candidates to account for short/no-readme rejections,
+    # but enforce stored count so we never overshoot the limit.
+    search_limit = min(100, effective_limit * 2)
+    repos = search_repos(source.github_query, search_limit, client)
     now = datetime.now(tz=UTC)
-    stored = 0
 
     since_dt: datetime | None = None
     if source.since:
         since_dt = datetime(source.since.year, source.since.month, source.since.day, tzinfo=UTC)
 
+    already_stored = corpus.count_for_source(source.name)
+
     for repo in repos:
-        if stored >= effective_limit:
+        if report.docs_stored + already_stored >= effective_limit:
             break
 
         if since_dt and repo.pushed_at and repo.pushed_at < since_dt:
@@ -264,7 +281,6 @@ def ingest_repo_source(
             report.rejections.append(RejectionRecord(repo.html_url, "duplicate"))
         else:
             corpus.store(doc)
-            stored += 1
             report.docs_stored += 1
 
     return report
