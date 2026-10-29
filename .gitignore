@@ -7,13 +7,16 @@ wheels/
 *.egg-info
 .venv/
 
+# Caches
+.pytest_cache/
+.ruff_cache/
+
 # Project-specific
 .env
 data/raw/
+data/corpus/*.jsonl
 logs/
-reports/*.png
-reports/*.json
-reports/*.md
+reports/
 *.db
 *.sqlite
 

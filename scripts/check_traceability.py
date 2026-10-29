@@ -3,8 +3,14 @@
 scripts/check_traceability.py
 
 Parses the traceability matrices in docs/mini/llm/README.md and
-docs/mini/irs/README.md and fails (exit 1) if any row marked "done"
-references a file or test path that does not exist in the repo.
+docs/mini/irs/README.md and fails (exit 1) if any row marked "done":
+
+  1. Has no backtick-quoted path in the "Files (paths)" column.
+  2. Has no backtick-quoted path in the "Tests" column.
+  3. References a backtick-quoted path in "Evidence (results/plot/trace)"
+     that does not exist on disk.
+  4. References a backtick-quoted path in "Files (paths)" or "Tests"
+     that does not exist on disk.
 
 Usage:
     uv run python scripts/check_traceability.py
@@ -71,7 +77,16 @@ def extract_paths(cell: str) -> list[str]:
 
 
 def check_matrix(md_path: Path) -> list[str]:
-    """Return a list of error messages for missing paths in *md_path*."""
+    """Return a list of error messages for *md_path*.
+
+    Rules enforced for every row whose Status == "done":
+    - "Files (paths)" must contain at least one backtick-quoted path, and every
+      such path must exist on disk.
+    - "Tests" must contain at least one backtick-quoted path, and every such
+      path must exist on disk.
+    - Every backtick-quoted path in "Evidence (results/plot/trace)" must exist
+      on disk.
+    """
     if not md_path.exists():
         return [f"Matrix file missing: {md_path}"]
 
@@ -84,16 +99,34 @@ def check_matrix(md_path: Path) -> list[str]:
             continue
 
         concept = row.get("Concept", "?")
+        rel = md_path.relative_to(REPO_ROOT)
+
+        # --- Files and Tests: must be non-empty AND all paths must exist ---
         for col_key in ("Files (paths)", "Tests"):
             cell = row.get(col_key, "")
-            for rel_path in extract_paths(cell):
+            paths = extract_paths(cell)
+            if not paths:
+                errors.append(
+                    f"[{rel}] Concept '{concept}' — {col_key}: "
+                    f"done row must contain at least one backtick-quoted path"
+                )
+            for rel_path in paths:
                 abs_path = REPO_ROOT / rel_path
                 if not abs_path.exists():
                     errors.append(
-                        f"[{md_path.relative_to(REPO_ROOT)}] "
-                        f"Concept '{concept}' — {col_key}: "
+                        f"[{rel}] Concept '{concept}' — {col_key}: "
                         f"path not found: {rel_path}"
                     )
+
+        # --- Evidence: every path listed must exist ---
+        evidence_cell = row.get("Evidence (results/plot/trace)", "")
+        for rel_path in extract_paths(evidence_cell):
+            abs_path = REPO_ROOT / rel_path
+            if not abs_path.exists():
+                errors.append(
+                    f"[{rel}] Concept '{concept}' — Evidence: "
+                    f"path not found: {rel_path}"
+                )
 
     return errors
 
