@@ -16,7 +16,6 @@ wheels/
 data/raw/
 data/corpus/*.jsonl
 logs/
-reports/
 *.db
 *.sqlite
 
