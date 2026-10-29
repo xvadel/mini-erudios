@@ -10,6 +10,7 @@ fetches occur.
 
 from __future__ import annotations
 
+import urllib.parse
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -25,6 +26,25 @@ class FeedEntry:
     url: str
     title: str
     published_at: datetime | None
+
+
+def _is_listing_url(url: str, site_url: str | None) -> bool:
+    """Return True if *url* is a site root or listing page, not an article.
+
+    Rules:
+    - Path is "/" or empty → bare domain root
+    - URL equals the source site URL (after stripping trailing slash)
+    """
+    parsed = urllib.parse.urlparse(url)
+    path = parsed.path or "/"
+    if path in ("/", ""):
+        return True
+    if site_url:
+        site_norm = site_url.rstrip("/")
+        url_norm = url.rstrip("/")
+        if url_norm == site_norm:
+            return True
+    return False
 
 
 def parse_feed(body: bytes, url: str) -> list[FeedEntry]:
@@ -55,7 +75,7 @@ def filter_entries(
     entries: list[FeedEntry],
     source: Source,
 ) -> list[FeedEntry]:
-    """Apply `since` and `limit` filters — called before any page fetch."""
+    """Apply `since`, `limit`, and listing-page filters — called before any page fetch."""
     since_dt: datetime | None = None
     if source.since:
         since_dt = datetime(
@@ -67,6 +87,9 @@ def filter_entries(
 
     filtered: list[FeedEntry] = []
     for e in entries:
+        # Skip site roots and listing/index pages
+        if _is_listing_url(e.url, source.site):
+            continue
         if since_dt and e.published_at and e.published_at < since_dt:
             continue
         filtered.append(e)
