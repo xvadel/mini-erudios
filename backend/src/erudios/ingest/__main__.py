@@ -40,7 +40,7 @@ def print_report(reports: list[SourceReport], request_count: int, sample: bool) 
         f"{'Source':<35} {'Feed':<8} {'Robots':<8} "
         f"{'Fetched':>8} {'Stored':>7} {'Rejected':>9}"
     )
-    sep = "─" * len(header)
+    sep = "-" * len(header)
     print()
     print("=== Ingestion Report ===")
     print(sep)
@@ -54,7 +54,7 @@ def print_report(reports: list[SourceReport], request_count: int, sample: bool) 
             f"{r.docs_fetched:>8} {r.docs_stored:>7} {r.docs_rejected:>9}"
         )
         for rej in r.rejections:
-            print(f"    ↳ [{rej.reason}] {rej.url[:80]}")
+            print(f"    -> [{rej.reason}] {rej.url[:80]}")
     print(sep)
     total_stored = sum(r.docs_stored for r in reports)
     total_rejected = sum(r.docs_rejected for r in reports)
@@ -126,7 +126,7 @@ def main() -> int:
 
     reports: list[SourceReport] = []
     for src in sources:
-        print(f"  ingesting: {src.name} …", flush=True)
+        print(f"  ingesting: {src.name} ...", flush=True)
         try:
             report = ingest_source(src, corpus, client, args.limit_per_source)
         except Exception as exc:
@@ -153,7 +153,7 @@ def main() -> int:
     md = build_markdown_report(reports, req_count)
     report_path = _REPORTS_DIR / "ingest_report.md"
     report_path.write_text(md, encoding="utf-8")
-    print(f"Report saved → {report_path}")
+    print(f"Report saved -> {report_path}")
 
     return 0
 

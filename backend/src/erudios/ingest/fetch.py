@@ -62,7 +62,7 @@ def _cache_path(cache_key: str, kind: str) -> Path:
 
 def _read_cache(cache_key: str, kind: str) -> bytes | None:
     p = _cache_path(cache_key, kind)
-    if p.exists():
+    if p.is_file():
         return p.read_bytes()
     return None
 
@@ -325,7 +325,8 @@ def discover_sitemap_urls(
     """
     canon = canonicalize_url(site_url)
     parsed = urllib.parse.urlparse(canon)
-    cache_key = "sitemap_urls_" + url_id(canon) + "_" + "_".join(include_prefixes)[:32]
+    prefix_hash = sha1("".join(include_prefixes))[:16]
+    cache_key = f"sitemap_urls_{url_id(canon)}_{prefix_hash}"
     cached = _read_cache(cache_key, "meta")
     if cached is not None:
         return json.loads(cached.decode())
@@ -390,15 +391,40 @@ def _parse_sitemap_xml(body: bytes, base: str, prefixes: list[str]) -> list[str]
 
 
 def _depth1_links(index_url: str, base: str, prefixes: list[str], client: httpx.Client) -> list[str]:
+    parsed = urllib.parse.urlparse(index_url)
+    path = parsed.path
+    if not path.endswith("/") and not re.search(r"\.[a-zA-Z0-9]+$", path):
+        path += "/"
+    base_for_join = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, path, "", "", ""))
+
     fr = fetch(index_url, client, kind="pages")
     if fr.status != 200:
         return []
     href_re = re.compile(r'href=["\']([^"\'#?]+)["\']', re.IGNORECASE)
     results = []
     for m in href_re.finditer(fr.body.decode(errors="replace")):
-        url = urllib.parse.urljoin(index_url, m.group(1))
+        url = urllib.parse.urljoin(base_for_join, m.group(1))
         if _matches_prefix(url, base, prefixes):
             results.append(canonicalize_url(url))
+
+    # Follow links from section index pages matching prefixes (e.g. tutorial/index.html)
+    section_candidates = list(results)
+    for p in prefixes:
+        section_candidates.append(canonicalize_url(urllib.parse.urljoin(base_for_join, p.lstrip("/"))))
+
+    for sec_url in dict.fromkeys(section_candidates):
+        s_fr = fetch(sec_url, client, kind="pages")
+        if s_fr.status == 200:
+            s_parsed = urllib.parse.urlparse(sec_url)
+            s_path = s_parsed.path
+            if not s_path.endswith("/") and not re.search(r"\.[a-zA-Z0-9]+$", s_path):
+                s_path += "/"
+            s_base = urllib.parse.urlunparse((s_parsed.scheme, s_parsed.netloc, s_path, "", "", ""))
+            for sm in href_re.finditer(s_fr.body.decode(errors="replace")):
+                child_url = urllib.parse.urljoin(s_base, sm.group(1))
+                if _matches_prefix(child_url, base, prefixes):
+                    results.append(canonicalize_url(child_url))
+
     return list(dict.fromkeys(results))
 
 
