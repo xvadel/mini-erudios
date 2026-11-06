@@ -1415,6 +1415,11 @@ embeddings = [
     { name = "sentence-transformers" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "scikit-learn" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1" },
@@ -1437,6 +1442,9 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
 ]
 provides-extras = ["embeddings", "analytics"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "scikit-learn", specifier = ">=1.5" }]
 
 [[package]]
 name = "mpmath"

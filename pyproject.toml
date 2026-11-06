@@ -27,6 +27,11 @@ dependencies = [
 embeddings = ["sentence-transformers>=3.0"]
 analytics = ["scikit-learn>=1.5"]
 
+[dependency-groups]
+dev = [
+    "scikit-learn>=1.5",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
