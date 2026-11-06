@@ -66,6 +66,20 @@ DEFAULT_HALF_LIFE_DAYS: float = 7.0   # exponential decay half-life
 # Token pattern matching scikit-learn default: words of >= 2 characters
 _TOKEN_RE = re.compile(r"(?u)\b\w\w+\b")
 
+
+def _parse_iso_ts(ts_str: str) -> datetime:
+    """Parse an ISO-8601 string into a timezone-aware UTC datetime safely."""
+    if not ts_str:
+        return datetime.min.replace(tzinfo=UTC)
+    try:
+        dt = datetime.fromisoformat(ts_str)
+    except ValueError:
+        return datetime.min.replace(tzinfo=UTC)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt
+
+
 # Global TF-IDF index — built at app start, refitted on ingest
 _GLOBAL_INDEX: TfidfIndex | None = None
 
@@ -388,8 +402,8 @@ def implicit_score(events: list[dict[str, Any]]) -> dict[str, float]:
     scores: dict[str, float] = {}
     for doc_id in doc_has_interaction:
         if doc_id in doc_ratings:
-            # Latest rating wins: ISO-8601 timestamps sort lexicographically
-            latest_ts, latest_val = max(doc_ratings[doc_id], key=lambda x: x[0])
+            # Latest rating wins: sort by parsed datetime to avoid ISO string variations
+            _, latest_val = max(doc_ratings[doc_id], key=lambda x: _parse_iso_ts(x[0]))
             if latest_val >= 4:
                 scores[doc_id] = 4.0
             elif latest_val == 3:
@@ -474,21 +488,24 @@ def user_profile(
     scores = implicit_score(events)
 
     # Latest ts per doc (across all interaction events)
-    latest_ts_per_doc: dict[str, str] = {}
+    latest_ts_per_doc: dict[str, datetime] = {}
     for ev in events:
         etype = ev.get("type", "")
         if etype not in INTERACTION_EVENT_TYPES:
             continue
         doc_id = str(ev["doc_id"])
-        ts = str(ev.get("ts", ""))
-        if doc_id not in latest_ts_per_doc or ts > latest_ts_per_doc[doc_id]:
-            latest_ts_per_doc[doc_id] = ts
+        dt = _parse_iso_ts(str(ev.get("ts", "")))
+        if doc_id not in latest_ts_per_doc or dt > latest_ts_per_doc[doc_id]:
+            latest_ts_per_doc[doc_id] = dt
 
     # Build weighted positive and negative centroids
     pos_num = np.zeros(dim, dtype=np.float64)
     pos_den: float = 0.0
     neg_num = np.zeros(dim, dtype=np.float64)
     neg_den: float = 0.0
+
+    # Ensure reference now is timezone-aware for comparison
+    now_cmp = now if now.tzinfo is not None else now.replace(tzinfo=UTC)
 
     for doc_id, score in scores.items():
         if score == 0.0:
@@ -498,20 +515,8 @@ def user_profile(
         if vec is None:
             continue  # doc not in index; skip
 
-        ts_str = latest_ts_per_doc.get(doc_id, now.isoformat())
-        # Parse ISO-8601 timestamp; handle both tz-aware and naive
-        try:
-            ts_dt = datetime.fromisoformat(ts_str)
-        except ValueError:
-            ts_dt = now
-
-        # Ensure both are tz-aware or both naive for subtraction
-        if ts_dt.tzinfo is None and now.tzinfo is not None:
-            ts_dt = ts_dt.replace(tzinfo=UTC)
-        elif ts_dt.tzinfo is not None and now.tzinfo is None:
-            ts_dt = ts_dt.replace(tzinfo=None)
-
-        age_days = (now - ts_dt).total_seconds() / 86400.0
+        ts_dt = latest_ts_per_doc.get(doc_id, now_cmp)
+        age_days = max(0.0, (now_cmp - ts_dt).total_seconds() / 86400.0)
         decay = 2.0 ** (-age_days / half_life_days)
         w = abs(score) * decay
 
@@ -609,13 +614,14 @@ def recommend_cb(
         }
 
     # Candidate doc_ids and their row indices in the matrix
+    doc_id_to_idx = {did: idx for idx, did in enumerate(index.doc_ids)}
     candidate_ids = [
         doc_id for doc_id in index.doc_ids if doc_id not in seen
     ]
     if not candidate_ids:
         return []
 
-    candidate_indices = [index.doc_ids.index(doc_id) for doc_id in candidate_ids]
+    candidate_indices = [doc_id_to_idx[doc_id] for doc_id in candidate_ids]
     candidate_matrix = index.doc_matrix[candidate_indices]
 
     # Score: cosine(profile, each candidate)
