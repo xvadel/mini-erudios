@@ -49,6 +49,20 @@ def _ensure_corpus_loaded() -> None:
     global _corpus_loaded
     if _corpus_loaded:
         return
+
+    # Load labels mapping if present (M2 topic tags)
+    labels_map: dict[str, list[str]] = {}
+    labels_file = Path(__file__).resolve().parents[5] / "data" / "labels" / "topics.jsonl"
+    if labels_file.exists():
+        for line in labels_file.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    lb = json.loads(line)
+                    if "id" in lb and "topics" in lb:
+                        labels_map[lb["id"]] = lb["topics"]
+                except Exception:
+                    pass
+
     corpus_dir = Path(__file__).resolve().parents[5] / "data" / "corpus"
     if not corpus_dir.exists():
         return
@@ -57,6 +71,8 @@ def _ensure_corpus_loaded() -> None:
             if line.strip():
                 try:
                     doc = json.loads(line)
+                    if doc.get("id") in labels_map and not doc.get("topics"):
+                        doc["topics"] = labels_map[doc["id"]]
                     repo.upsert_doc(doc)
                 except (json.JSONDecodeError, KeyError):
                     pass

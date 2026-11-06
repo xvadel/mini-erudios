@@ -126,3 +126,44 @@ Built the complete web application and event logging system per M3 and v4 delta 
 - `ruff check .` clean.
 - `scripts/check_traceability.py` passes.
 
+---
+
+## M4 — Behaviour Bots through the Real API
+
+**Date:** 2026-11-06  
+**Branch:** main
+
+## What was done
+
+Implemented simulated user behaviour bots operating entirely through the real HTTP API per M4 and user amendments:
+
+### Files created / updated
+
+| File | Purpose |
+|------|---------|
+| `backend/src/erudios/bots/archetypes.py` | 4 archetypes (`focused_deep_reader`, `broad_explorer`, `skimmer`, `drifter`), pure relevance computation from hidden interest vectors vs taxonomy topic tags, zero DB/recsys imports |
+| `backend/src/erudios/bots/runner.py` | Asynchronous simulation runner executing sessions via `httpx.AsyncClient` + `httpx.ASGITransport(app=app)` with `X-Sim-Time` |
+| `backend/src/erudios/web/routes/auth_routes.py` | Support `is_simulated` flag on signup for bot registration |
+| `backend/src/erudios/web/routes/feed_routes.py` | Corpus topic label enrichment from `data/labels/topics.jsonl` |
+| `backend/tests/bots/test_bots.py` | AST forbidden-imports scan, config validation, pure relevance bounds, and deterministic event-hash reproducibility test |
+| `data/simulated/README.md` | Generative model mathematical specification, archetypes table, drifter transition, and required caveats (in-process transport, recency baseline exposure bias, circularity) |
+| `data/simulated/ground_truth.json` | 40 bot profiles with archetype and hidden interest vectors stored outside the database |
+| `data/simulated/drifter_topic_share.png` | Weekly topic share visualization showing drifter transition from Backend to AI/LLM |
+| `scripts/verify_simulated_bots.py` | Database verification script reporting per-archetype event counts, 1–5 star rating distribution, and canonical event hash |
+| `scripts/run_simulation.py` | Standalone simulation runner CLI |
+
+### Key Metrics & Verification
+
+- **Bots & Scale:** 40 simulated accounts (10 per archetype), 21 simulated days, SEED=42.
+- **Events:** 43,308 total simulated events logged via the HTTP API (impressions, opens, reads, saves, dismisses, ratings).
+- **Rating distribution:** 321×1★, 140×2★, 334×3★, 380×4★, 90×5★ (1,265 total ratings reflecting interest relevance).
+- **Canonical Event Hash:** Deterministic hash `52a3d73e5a1a8c06788db3d2ae6bf04ff6efb82a2b0e736a4392eb734b41a3cb` over `(user, doc, type, value, rank_position, shelf, sim_ts)`.
+- **Pure Relevance & Isolation:** Bots have zero dependency on `erudios.db`, `repo`, or `recsys` code. AST test strictly enforces no forbidden imports.
+
+### Result
+
+- 77 tests passing (`pytest` clean).
+- `ruff check .` clean.
+- `scripts/check_traceability.py` passes.
+
+

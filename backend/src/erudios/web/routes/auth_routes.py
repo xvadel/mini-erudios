@@ -54,8 +54,10 @@ async def signup_submit(
         )
         set_csrf_cookie(resp, csrf)
         return resp
+    import os
+    is_sim = username.startswith("sim_") and os.getenv("SIMULATION", "0") == "1"
     try:
-        user_id = repo.create_user(username, hash_password(password))
+        user_id = repo.create_user(username, hash_password(password), is_simulated=is_sim)
     except sqlite3.IntegrityError:
         csrf = get_or_create_csrf_token(request)
         resp = templates.TemplateResponse(
