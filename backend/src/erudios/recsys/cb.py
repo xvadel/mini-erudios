@@ -535,10 +535,112 @@ def user_profile(
     return p_raw / norm if norm > 1e-12 else p_raw.copy()
 
 
+def get_global_index() -> TfidfIndex | None:
+    """Return the current global TF-IDF index (None if not yet built)."""
+    return _GLOBAL_INDEX
+
+
+def reset_global_index() -> None:
+    """
+    Reset the global TF-IDF index to None.
+
+    Use in test teardown to prevent state leakage between test sessions.
+    """
+    global _GLOBAL_INDEX
+    _GLOBAL_INDEX = None
+
+
 def recommend_cb(
     user_id: int,
     k: int = 20,
     exclude_seen: bool = True,
 ) -> list[dict[str, Any]]:
-    """Generate content-based recommendations for user_id."""
-    raise NotImplementedError("To be implemented by human (M5)")
+    """
+    Generate content-based recommendations for user_id using the global TF-IDF index.
+
+    Algorithm:
+    1. Load the global TF-IDF index (built at app startup via build_tfidf).
+       If no index is built or the index is empty, return [].
+    2. Fetch up to 5000 of the user's events from the DB (excludes impressions
+       in seen logic — only interaction events define 'seen').
+    3. Build a user interest profile via user_profile().
+       If the profile is a zero vector (no interactions or unknown docs), return [].
+    4. Filter candidates: docs in the index that the user has NOT interacted with
+       (exclude_seen=True, default). Impressions do NOT count as interactions.
+    5. Rank candidates by cosine_sim(profile, candidate_vectors) descending.
+       Ties broken by doc_id ascending (deterministic).
+    6. Return up to k results as dicts with shelf='cb', topics decoded from JSON.
+
+    Returns: list of doc dicts (up to min(k, len(candidates))).
+    """
+    from datetime import UTC
+
+    from erudios.db import repo
+
+    index = _GLOBAL_INDEX
+    if index is None or len(index.doc_ids) == 0:
+        return []
+
+    # Fetch user events (interactions only; impressions appear here but are filtered
+    # downstream by implicit_score and by the seen-exclusion logic below)
+    raw_events = repo.get_user_events(user_id, limit=5000)
+    events: list[dict[str, Any]] = [dict(row) for row in raw_events]
+
+    # Build doc_vectors mapping from the global index
+    doc_vectors: dict[str, np.ndarray] = {
+        doc_id: index.doc_matrix[i]
+        for i, doc_id in enumerate(index.doc_ids)
+    }
+
+    # Compute user profile
+    now = datetime.now(UTC)
+    profile = user_profile(events, doc_vectors, now=now)
+
+    if np.linalg.norm(profile) < 1e-12:
+        return []
+
+    # Determine seen docs (any interaction event — NOT impressions)
+    seen: set[str] = set()
+    if exclude_seen:
+        seen = {
+            str(ev["doc_id"])
+            for ev in events
+            if ev.get("type") in INTERACTION_EVENT_TYPES
+        }
+
+    # Candidate doc_ids and their row indices in the matrix
+    candidate_ids = [
+        doc_id for doc_id in index.doc_ids if doc_id not in seen
+    ]
+    if not candidate_ids:
+        return []
+
+    candidate_indices = [index.doc_ids.index(doc_id) for doc_id in candidate_ids]
+    candidate_matrix = index.doc_matrix[candidate_indices]
+
+    # Score: cosine(profile, each candidate)
+    sims = cosine_sim(profile, candidate_matrix)  # shape (n_candidates,)
+
+    # Sort descending by sim, then ascending by doc_id for ties
+    ranked = sorted(
+        zip(sims, candidate_ids),
+        key=lambda x: (-x[0], x[1]),
+    )
+
+    # Fetch top-k docs
+    results: list[dict[str, Any]] = []
+    for _sim, doc_id in ranked[:k]:
+        row = repo.get_doc(doc_id)
+        if row is None:
+            continue
+        doc = dict(row)
+        doc["shelf"] = "cb"
+        # Decode topics from JSON if stored as string
+        if isinstance(doc.get("topics"), str):
+            try:
+                doc["topics"] = json.loads(doc["topics"])
+            except (json.JSONDecodeError, ValueError):
+                doc["topics"] = []
+        results.append(doc)
+
+    return results

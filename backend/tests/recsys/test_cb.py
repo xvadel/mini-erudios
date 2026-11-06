@@ -488,7 +488,6 @@ def test_user_profile_leakage_between_users() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_recommend_cb_excludes_seen_docs() -> None:
     """
     Candidate filtering:
