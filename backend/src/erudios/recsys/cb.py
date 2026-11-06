@@ -34,7 +34,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 import numpy as np
@@ -412,8 +412,127 @@ def user_profile(
     gamma: float = DEFAULT_ROCCHIO_GAMMA,
     old_profile: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Build or update a user's interest profile vector using Rocchio + time decay."""
-    raise NotImplementedError("To be implemented by human (M5)")
+    """
+    Build or update a user interest profile vector using Rocchio + exponential time decay.
+
+    Formula:
+        P_raw = alpha * q0 + beta * C_pos - gamma * C_neg
+
+    where:
+        q0      = old_profile if provided, else zero vector of the doc vector dimension.
+                  (The caller (feed route at M5-E) computes q0 from the mean TF-IDF vector
+                  of docs whose M2 topic tags intersect the user's onboarding interests before
+                  calling this function; we receive it as old_profile.)
+        C_pos   = weighted mean of TF-IDF vectors of positively-scored docs,
+                  weight w_d = |score_d| * 2^(-age_days / half_life_days)
+        C_neg   = weighted mean of TF-IDF vectors of negatively-scored docs,
+                  weight w_d = |score_d| * 2^(-age_days / half_life_days)
+
+    Scores from implicit_score():
+        +4.0  → positive (rate 4-5)
+        +3.0  → positive (save)
+        +2.0  → positive (long read)
+        +1.0  → positive (open / short read)
+         0.0  → neutral — excluded from both centroids
+        -1.0  → negative (dismiss / rate 1-2)
+
+    Timestamp for age = latest event ts for that doc (ISO-8601 sort).
+    If P_raw == zero vector (||P_raw|| <= 1e-12), return zero vector unchanged.
+    Otherwise return L2-normalised P_raw.
+
+    Design decisions:
+    - Using weight = |score| * decay couples signal strength with recency;
+      a highly-rated recent doc contributes more than a mildly-opened old one.
+    - alpha=0.0 (default) ignores the old profile anchor; a caller can pass
+      a non-zero alpha to blend in prior knowledge (e.g. onboarding vector).
+    - Neutral score (0.0) is excluded so ambivalent interactions neither attract
+      nor repel the profile direction.
+    - Zero-profile guard prevents division-by-zero and avoids returning a
+      normalised vector from numerical noise.
+    """
+    # Determine dimensionality from doc_vectors or old_profile
+    dim: int | None = None
+    if old_profile is not None:
+        dim = len(old_profile)
+    else:
+        for v in doc_vectors.values():
+            dim = len(v)
+            break
+
+    if dim is None:
+        # No docs at all; return empty array
+        return np.zeros(0, dtype=np.float64)
+
+    q0 = old_profile if old_profile is not None else np.zeros(dim, dtype=np.float64)
+
+    if not events:
+        p_raw = alpha * q0
+        norm = np.linalg.norm(p_raw)
+        return p_raw / norm if norm > 1e-12 else p_raw.copy()
+
+    # Compute implicit scores
+    scores = implicit_score(events)
+
+    # Latest ts per doc (across all interaction events)
+    latest_ts_per_doc: dict[str, str] = {}
+    for ev in events:
+        etype = ev.get("type", "")
+        if etype not in INTERACTION_EVENT_TYPES:
+            continue
+        doc_id = str(ev["doc_id"])
+        ts = str(ev.get("ts", ""))
+        if doc_id not in latest_ts_per_doc or ts > latest_ts_per_doc[doc_id]:
+            latest_ts_per_doc[doc_id] = ts
+
+    # Build weighted positive and negative centroids
+    pos_num = np.zeros(dim, dtype=np.float64)
+    pos_den: float = 0.0
+    neg_num = np.zeros(dim, dtype=np.float64)
+    neg_den: float = 0.0
+
+    for doc_id, score in scores.items():
+        if score == 0.0:
+            continue  # neutral — excluded from both centroids
+
+        vec = doc_vectors.get(doc_id)
+        if vec is None:
+            continue  # doc not in index; skip
+
+        ts_str = latest_ts_per_doc.get(doc_id, now.isoformat())
+        # Parse ISO-8601 timestamp; handle both tz-aware and naive
+        try:
+            ts_dt = datetime.fromisoformat(ts_str)
+        except ValueError:
+            ts_dt = now
+
+        # Ensure both are tz-aware or both naive for subtraction
+        if ts_dt.tzinfo is None and now.tzinfo is not None:
+            ts_dt = ts_dt.replace(tzinfo=UTC)
+        elif ts_dt.tzinfo is not None and now.tzinfo is None:
+            ts_dt = ts_dt.replace(tzinfo=None)
+
+        age_days = (now - ts_dt).total_seconds() / 86400.0
+        decay = 2.0 ** (-age_days / half_life_days)
+        w = abs(score) * decay
+
+        if score > 0.0:
+            pos_num += w * np.asarray(vec, dtype=np.float64)
+            pos_den += w
+        else:
+            neg_num += w * np.asarray(vec, dtype=np.float64)
+            neg_den += w
+
+    c_pos = pos_num / pos_den if pos_den > 1e-15 else np.zeros(dim, dtype=np.float64)
+    c_neg = neg_num / neg_den if neg_den > 1e-15 else np.zeros(dim, dtype=np.float64)
+
+    p_raw = (
+        alpha * np.asarray(q0, dtype=np.float64)
+        + beta * c_pos
+        - gamma * c_neg
+    )
+
+    norm = np.linalg.norm(p_raw)
+    return p_raw / norm if norm > 1e-12 else p_raw.copy()
 
 
 def recommend_cb(

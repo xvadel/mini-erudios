@@ -248,7 +248,6 @@ def test_implicit_score_rules() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_rocchio_hand_computed_with_numbers() -> None:
     """
     Step-by-step hand-computed Rocchio test with documented arithmetic.
@@ -336,7 +335,6 @@ def test_rocchio_hand_computed_with_numbers() -> None:
     assert pytest.approx(1.0, abs=1e-6) == np.linalg.norm(profile)
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_rocchio_time_decay() -> None:
     """An event exactly half_life_days old must weigh exactly half as much as one at t_now."""
     now = datetime(2026, 11, 6, 10, 0, 0, tzinfo=UTC)
@@ -368,7 +366,6 @@ def test_rocchio_time_decay() -> None:
     assert pytest.approx(2.0, rel=1e-5) == (profile[0] / profile[1])
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_rocchio_negative_centroid_repulsion() -> None:
     """Verifies dismissals push the profile away in vector space."""
     now = datetime(2026, 11, 6, 10, 0, 0, tzinfo=UTC)
@@ -398,7 +395,6 @@ def test_rocchio_negative_centroid_repulsion() -> None:
     assert profile[1] < 0
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_rocchio_edge_cases() -> None:
     """Check empty positives, empty negatives, and empty events list."""
     now = datetime(2026, 11, 6, 10, 0, 0, tzinfo=UTC)
@@ -428,7 +424,6 @@ def test_rocchio_edge_cases() -> None:
     assert np.allclose(p_empty, np.zeros(2, dtype=np.float64))
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_rocchio_l2_normalisation() -> None:
     """Non-zero profile vector must be strictly L2-normalised (||P||_2 == 1.0)."""
     now = datetime(2026, 11, 6, 10, 0, 0, tzinfo=UTC)
@@ -449,7 +444,6 @@ def test_rocchio_l2_normalisation() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_user_profile_leakage_between_users() -> None:
     """
     Leakage Test:
@@ -512,7 +506,6 @@ def test_recommend_cb_excludes_seen_docs() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_preference_drift() -> None:
     """
     Rocchio profile shifts when a user transitions topics:
