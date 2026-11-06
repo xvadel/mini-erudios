@@ -157,7 +157,6 @@ def test_tfidf_oracle_fixture3_out_of_vocabulary() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_cosine_sim_oracle_vs_sklearn() -> None:
     """Compare cosine_sim with sklearn.metrics.pairwise.cosine_similarity."""
     rng = np.random.default_rng(42)
@@ -169,12 +168,23 @@ def test_cosine_sim_oracle_vs_sklearn() -> None:
 
     np.testing.assert_allclose(actual, expected, atol=1e-6)
 
-    # Also test 1D vector pair
+    # 1D vector pair
     v1 = a[0]
     v2 = b[0]
     expected_1d = float(cosine_similarity(v1.reshape(1, -1), v2.reshape(1, -1))[0, 0])
     actual_1d = cosine_sim(v1, v2)
     assert pytest.approx(expected_1d, abs=1e-6) == actual_1d
+
+    # 1D vs 2D (vector-vs-matrix)
+    actual_1d_2d = cosine_sim(v1, b)
+    expected_1d_2d = cosine_similarity(v1.reshape(1, -1), b)[0]
+    np.testing.assert_allclose(actual_1d_2d, expected_1d_2d, atol=1e-6)
+
+    # Zero vector -> 0.0
+    zero_vec = np.zeros(10)
+    assert cosine_sim(zero_vec, v1) == 0.0
+    assert cosine_sim(v1, zero_vec) == 0.0
+    assert cosine_sim(zero_vec, zero_vec) == 0.0
 
 
 # ---------------------------------------------------------------------------
