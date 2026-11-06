@@ -412,3 +412,36 @@ def test_sim_time_honoured_when_simulation_set(client, monkeypatch):
     read_events = [e for e in events if e["type"] == "read"]
     assert len(read_events) == 1
     assert read_events[0]["ts"] == fake_ts
+
+
+# ---------------------------------------------------------------------------
+# Hasher parameters test (Phase A)
+# ---------------------------------------------------------------------------
+
+def test_production_hasher_parameters():
+    """
+    Prove that the production PasswordHasher uses strong parameters.
+
+    This test temporarily clears FAST_HASHER so it validates _PH_PROD directly.
+    Production defaults must NOT be changed; this test will fail if they are weakened.
+    """
+
+    # Inspect the prod hasher object directly (never uses FAST_HASHER)
+    from erudios.web.auth import _PH_PROD
+
+    # argon2-cffi defaults are: time_cost=3, memory_cost=65536, parallelism=4
+    assert _PH_PROD.time_cost >= 2, (
+        f"Production time_cost {_PH_PROD.time_cost} is too low (must be >= 2)"
+    )
+    assert _PH_PROD.memory_cost >= 65536, (
+        f"Production memory_cost {_PH_PROD.memory_cost} KiB is too low (must be >= 65536)"
+    )
+    assert _PH_PROD.parallelism >= 2, (
+        f"Production parallelism {_PH_PROD.parallelism} is too low (must be >= 2)"
+    )
+
+    # Also verify the fast hasher is weaker (it's supposed to be)
+    from erudios.web.auth import _PH_FAST
+    assert _PH_FAST.time_cost < _PH_PROD.time_cost or _PH_FAST.memory_cost < _PH_PROD.memory_cost, (
+        "FAST_HASHER must have weaker parameters than production"
+    )

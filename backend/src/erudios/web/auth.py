@@ -22,7 +22,18 @@ from fastapi import Cookie, Form, HTTPException, Request, status
 
 from erudios.db import repo
 
-_ph = PasswordHasher()
+# Production-strength Argon2id parameters (argon2-cffi defaults: time_cost=3,
+# memory_cost=65536 KiB, parallelism=4).  These are intentionally not changed.
+_PH_PROD = PasswordHasher()
+
+# Fast parameters used ONLY when FAST_HASHER=1 (set exclusively by test conftest.py).
+# time_cost=1, memory_cost=8 KiB, parallelism=1 — deliberately weak, test-only.
+_PH_FAST = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+
+
+def _get_hasher() -> PasswordHasher:
+    """Return the appropriate hasher. Fast only in test environments."""
+    return _PH_FAST if os.getenv("FAST_HASHER") == "1" else _PH_PROD
 
 # ---------------------------------------------------------------------------
 # Session secret (from env)
@@ -40,12 +51,12 @@ def _get_secret() -> bytes:
 
 
 def hash_password(password: str) -> str:
-    return _ph.hash(password)
+    return _get_hasher().hash(password)
 
 
 def verify_password(hash_: str, password: str) -> bool:
     try:
-        return _ph.verify(hash_, password)
+        return _get_hasher().verify(hash_, password)
     except VerifyMismatchError:
         return False
 
