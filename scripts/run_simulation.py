@@ -24,7 +24,13 @@ from scripts.verify_simulated_bots import generate_report  # noqa: E402
 
 
 def main() -> None:
-    print("Starting M4 Behaviour Bots Simulation (40 bots × 21 days, SEED=42)...")
+    from erudios.db import repo  # noqa: E402
+    db_file = REPO_ROOT / "data" / "erudios.db"
+    repo.reset_conn()
+    if db_file.exists():
+        db_file.unlink()
+
+    print("Starting M5 Behaviour Bots Simulation with CB Recommender (40 bots × 21 days, SEED=42)...")
     stats = run_simulation(app=app, days=21, seed=42)
     print(f"Simulation completed: {stats['sessions_run']} sessions, {stats['actions_dispatched']} actions dispatched.")
     print("Generating database verification report and plots...")

@@ -115,12 +115,53 @@ def generate_report(db_path: Path | None = None, gt_path: Path | None = None) ->
             except Exception:
                 pass
 
+    # 3. Shelf Comparison: 'for_you' vs 'recent'
+    # Track the latest shelf presenting each (user_id, doc_id)
+    doc_user_shelf: dict[tuple[int, str], str] = {}
+    shelf_impressions = Counter()
+    for imp in conn.execute(
+        """
+        SELECT user_id, doc_id, shelf
+        FROM events
+        WHERE type = 'impression'
+        ORDER BY ts ASC
+        """
+    ).fetchall():
+        shelf_name = imp["shelf"] or "recent"
+        doc_user_shelf[(imp["user_id"], imp["doc_id"])] = shelf_name
+        shelf_impressions[shelf_name] += 1
+
+    shelf_opens = Counter()
+    shelf_saves = Counter()
+    shelf_reads = Counter()
+    shelf_dismisses = Counter()
+    shelf_ratings = Counter()
+
+    for act in conn.execute(
+        """
+        SELECT user_id, doc_id, type
+        FROM events
+        WHERE type IN ('open', 'save', 'read', 'dismiss', 'rate')
+        """
+    ).fetchall():
+        s = doc_user_shelf.get((act["user_id"], act["doc_id"]), "recent")
+        if act["type"] == "open":
+            shelf_opens[s] += 1
+        elif act["type"] == "save":
+            shelf_saves[s] += 1
+        elif act["type"] == "read":
+            shelf_reads[s] += 1
+        elif act["type"] == "dismiss":
+            shelf_dismisses[s] += 1
+        elif act["type"] == "rate":
+            shelf_ratings[s] += 1
+
     event_hash = compute_event_hash(conn)
     total_events = len(events)
 
     # Print summary
     print("\n" + "=" * 78)
-    print("                 MINI-ERUDIOS M4 BEHAVIOUR BOTS SUMMARY")
+    print("                 MINI-ERUDIOS M5 BEHAVIOUR BOTS SUMMARY")
     print("=" * 78)
     print(f"Total simulated accounts: {len(sim_users)}")
     print(f"Total events in database: {total_events:,}")
@@ -139,6 +180,24 @@ def generate_report(db_path: Path | None = None, gt_path: Path | None = None) ->
             f"{counts['dismiss']:<7} | "
             f"{counts['rate']:<7}"
         )
+
+    print("-" * 78)
+    print("Shelf Performance Comparison ('for_you' vs 'recent'):")
+    print("NOTE: Bot relevance originates purely from hidden interest vectors and the")
+    print("comparison is simulated and shares generative assumptions with the recommender.")
+    print("-" * 78)
+    print(f"{'Shelf':<12} | {'Impressions':<11} | {'Opens':<7} | {'Reads':<7} | {'Saves':<7} | {'Open-Rate':<10} | {'Save-Rate':<9}")
+    print("-" * 78)
+    for s_name in sorted(set(shelf_impressions.keys()) | {"for_you", "recent"}):
+        if not s_name:
+            continue
+        im = shelf_impressions[s_name]
+        op = shelf_opens[s_name]
+        rd = shelf_reads[s_name]
+        sv = shelf_saves[s_name]
+        op_rate = (op / im * 100.0) if im > 0 else 0.0
+        sv_rate = (sv / im * 100.0) if im > 0 else 0.0
+        print(f"{s_name:<12} | {im:<11} | {op:<7} | {rd:<7} | {sv:<7} | {op_rate:>8.2f}% | {sv_rate:>7.2f}%")
 
     print("-" * 78)
     print("Rating Distribution (1 to 5 stars):")

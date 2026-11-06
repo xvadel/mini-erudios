@@ -559,6 +559,7 @@ def recommend_cb(
     user_id: int,
     k: int = 20,
     exclude_seen: bool = True,
+    shelf: str = "for_you",
 ) -> list[dict[str, Any]]:
     """
     Generate content-based recommendations for user_id using the global TF-IDF index.
@@ -568,13 +569,14 @@ def recommend_cb(
        If no index is built or the index is empty, return [].
     2. Fetch up to 5000 of the user's events from the DB (excludes impressions
        in seen logic — only interaction events define 'seen').
-    3. Build a user interest profile via user_profile().
+    3. If user has onboarding topics, calculate initial prior anchor q0.
+    4. Build a user interest profile via user_profile().
        If the profile is a zero vector (no interactions or unknown docs), return [].
-    4. Filter candidates: docs in the index that the user has NOT interacted with
+    5. Filter candidates: docs in the index that the user has NOT interacted with
        (exclude_seen=True, default). Impressions do NOT count as interactions.
-    5. Rank candidates by cosine_sim(profile, candidate_vectors) descending.
+    6. Rank candidates by cosine_sim(profile, candidate_vectors) descending.
        Ties broken by doc_id ascending (deterministic).
-    6. Return up to k results as dicts with shelf='cb', topics decoded from JSON.
+    7. Return up to k results as dicts with shelf=shelf, topics decoded from JSON.
 
     Returns: list of doc dicts (up to min(k, len(candidates))).
     """
@@ -597,9 +599,30 @@ def recommend_cb(
         for i, doc_id in enumerate(index.doc_ids)
     }
 
+    # Derive onboarding anchor q0 from user onboarding topics if present
+    onboarding_rows = repo.get_interests(user_id)
+    user_topics = {row["topic"] for row in onboarding_rows}
+    old_profile: np.ndarray | None = None
+    if user_topics and len(index.doc_ids) > 0:
+        matching_indices = []
+        for i, doc_id in enumerate(index.doc_ids):
+            row = repo.get_doc(doc_id)
+            if row and row["topics"]:
+                try:
+                    dt = json.loads(row["topics"]) if isinstance(row["topics"], str) else row["topics"]
+                    if set(dt) & user_topics:
+                        matching_indices.append(i)
+                except Exception:
+                    pass
+        if matching_indices:
+            mean_vec = np.mean(index.doc_matrix[matching_indices], axis=0)
+            norm = np.linalg.norm(mean_vec)
+            if norm > 1e-12:
+                old_profile = mean_vec / norm
+
     # Compute user profile
     now = datetime.now(UTC)
-    profile = user_profile(events, doc_vectors, now=now)
+    profile = user_profile(events, doc_vectors, now=now, old_profile=old_profile)
 
     if np.linalg.norm(profile) < 1e-12:
         return []
@@ -640,7 +663,7 @@ def recommend_cb(
         if row is None:
             continue
         doc = dict(row)
-        doc["shelf"] = "cb"
+        doc["shelf"] = shelf
         # Decode topics from JSON if stored as string
         if isinstance(doc.get("topics"), str):
             try:

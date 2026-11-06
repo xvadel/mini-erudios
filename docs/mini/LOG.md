@@ -166,4 +166,64 @@ Implemented simulated user behaviour bots operating entirely through the real HT
 - `ruff check .` clean.
 - `scripts/check_traceability.py` passes.
 
+---
+
+## M5 — Content-Based Recommendation Core & Feed Wiring
+
+**Date:** 2026-11-06  
+**Branch:** main
+
+## What was done
+
+Implemented the complete Content-Based recommendation core, wired it into the web application feed, and regenerated simulated behavioural data per the M5 milestone specifications:
+
+### Files created / updated
+
+| File | Purpose |
+|------|---------|
+| `backend/src/erudios/recsys/cb.py` | Content-based filtering core: `cosine_sim`, `build_tfidf`, `TfidfIndex`, `implicit_score`, `user_profile` (Rocchio + time decay), `recommend_cb`, `FakeEmbedding` |
+| `backend/src/erudios/recsys/interface.py` | `ContentBasedRecommender` with $\ge 3$ interaction threshold and recency fallback, `RecencyBaseline` with seen exclusion, updated `make_recommender()` |
+| `backend/src/erudios/web/app.py` | FastAPI lifespan context manager building corpus and TF-IDF index at app startup |
+| `backend/src/erudios/web/routes/feed_routes.py` | Automatic corpus index synchronization (`sync_tfidf_index`), updated impression logging with `shelf` ('for_you' vs 'recent') |
+| `backend/src/erudios/web/auth.py` | FAST_HASHER test environment switch for test suite acceleration |
+| `backend/tests/conftest.py` | Injects FAST_HASHER=1 before auth imports in pytest session |
+| `backend/tests/recsys/test_cb.py` | Unit and oracle tests: scikit-learn parity ($10^{-6}$), Rocchio hand-computed numbers, time decay, negative repulsion, user leakage isolation, preference drift |
+| `backend/tests/recsys/test_cb_feed_integration.py` | Feed integration tests: threshold switching ($\ge 3$ for_you, $< 3$ recent), empty profile fallback, seen exclusion, user isolation, HTTP template shelf rendering |
+| `data/simulated/m4_recency/` | Archived M4 baseline run files (`README.md`, `ground_truth.json`, `drifter_topic_share.png`) |
+| `data/simulated/README.md` | Documented M5 regenerated run, per-archetype statistics, shelf performance breakdown, and reproducibility hash |
+| `data/simulated/drifter_topic_share.png` | Regenerated 21-day topic share plot under the CB feed |
+| `scripts/verify_simulated_bots.py` | Added 'for_you' vs 'recent' shelf comparison breakdown (impressions, opens, reads, saves, CTR, save rate) |
+| `scripts/run_simulation.py` | Clean database reset and simulation execution CLI |
+| `docs/mini/irs/README.md` | IRS traceability matrix rows for TF-IDF and Rocchio marked `done` |
+
+### Key Algorithms & Decisions
+
+1. **TF-IDF Vector Space:** Lowercase regex tokenisation `\b\w\w+\b`, raw counts, smooth IDF $\ln\left(\frac{1+N}{1+\text{df}}\right)+1$, $L_2$ row normalisation. Matches scikit-learn oracle within $10^{-6}$.
+2. **Implicit Feedback Mapping:**
+   - Explicit ratings take precedence; the latest rating overrides past implicit interactions ($4\text{--}5 \to +4.0$, $3 \to 0.0$, $1\text{--}2 \to -1.0$).
+   - Heartbeat dwell time is summed across sessions before checking threshold ($\ge 60\text{s} \to +2.0$, $<60\text{s} \to +1.0$).
+   - Max (not sum) taken over non-rating events to prevent click inflation.
+3. **Rocchio User Profile:**
+   - $P_{\text{raw}} = \alpha q_0 + \beta C_{\text{pos}} - \gamma C_{\text{neg}}$, with weights $|\text{score}_d| \times 2^{-\Delta t / \tau}$ ($\tau = 7.0$ days).
+   - $q_0$ derived from onboarding topic match; zero profile returned unchanged.
+4. **Feed Policy & Candidate Generation:**
+   - Users with $\ge 3$ interactions get recommendations from `recommend_cb()` with `shelf='for_you'`.
+   - Users with $< 3$ interactions or empty/zero profiles fall back to recency baseline with `shelf='recent'`.
+   - Seen documents (any interaction) are excluded from candidates; passive impressions are not counted as seen.
+
+### Simulation Verification & Metrics (SEED=42)
+
+- **Total events:** 20,063 across 40 accounts over 21 simulated days.
+- **Canonical Reproducibility Hash:** `f3af5a5cf41fd0b6db4151099bbae4a191cccf69f6f9ed2df3110d3cf8ee0cdd`.
+- **Shelf Performance:**
+  - `for_you`: 15,226 impressions (94.2%), 1,991 opens (13.08% open rate), 244 saves (1.60% save rate).
+  - `recent`: 940 impressions (5.8%), 128 opens (13.62% open rate), 18 saves (1.91% save rate).
+  - Caveats explicitly documented: simulated bot relevance comes from hidden interest vectors and shares assumptions with the recommender.
+
+### Result
+
+- 98 passed tests (`pytest` clean, 0 failures, 0 xfailed).
+- `ruff check .` clean.
+- `scripts/check_traceability.py` passes.
+
 

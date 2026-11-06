@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -45,38 +46,49 @@ def _load_taxonomy() -> list[dict[str, str]]:
 _corpus_loaded = False
 
 
+def sync_tfidf_index() -> Any:
+    """Build or refit global TF-IDF index over all documents in repository."""
+    from erudios.recsys.cb import build_tfidf  # noqa: PLC0415
+
+    all_rows = repo.list_docs(limit=100000)
+    docs = [dict(r) for r in all_rows]
+    return build_tfidf(docs)
+
+
 def _ensure_corpus_loaded() -> None:
     global _corpus_loaded
-    if _corpus_loaded:
-        return
+    from erudios.recsys.cb import get_global_index  # noqa: PLC0415
 
-    # Load labels mapping if present (M2 topic tags)
-    labels_map: dict[str, list[str]] = {}
-    labels_file = Path(__file__).resolve().parents[5] / "data" / "labels" / "topics.jsonl"
-    if labels_file.exists():
-        for line in labels_file.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                try:
-                    lb = json.loads(line)
-                    if "id" in lb and "topics" in lb:
-                        labels_map[lb["id"]] = lb["topics"]
-                except Exception:
-                    pass
+    if not _corpus_loaded:
+        # Load labels mapping if present (M2 topic tags)
+        labels_map: dict[str, list[str]] = {}
+        labels_file = Path(__file__).resolve().parents[5] / "data" / "labels" / "topics.jsonl"
+        if labels_file.exists():
+            for line in labels_file.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    try:
+                        lb = json.loads(line)
+                        if "id" in lb and "topics" in lb:
+                            labels_map[lb["id"]] = lb["topics"]
+                    except Exception:
+                        pass
 
-    corpus_dir = Path(__file__).resolve().parents[5] / "data" / "corpus"
-    if not corpus_dir.exists():
-        return
-    for path in sorted(corpus_dir.glob("*.jsonl")):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                try:
-                    doc = json.loads(line)
-                    if doc.get("id") in labels_map and not doc.get("topics"):
-                        doc["topics"] = labels_map[doc["id"]]
-                    repo.upsert_doc(doc)
-                except (json.JSONDecodeError, KeyError):
-                    pass
-    _corpus_loaded = True
+        corpus_dir = Path(__file__).resolve().parents[5] / "data" / "corpus"
+        if corpus_dir.exists():
+            for path in sorted(corpus_dir.glob("*.jsonl")):
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        try:
+                            doc = json.loads(line)
+                            if doc.get("id") in labels_map and not doc.get("topics"):
+                                doc["topics"] = labels_map[doc["id"]]
+                            repo.upsert_doc(doc)
+                        except (json.JSONDecodeError, KeyError):
+                            pass
+        _corpus_loaded = True
+
+    if get_global_index() is None:
+        sync_tfidf_index()
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +154,7 @@ async def feed(
             event_type="impression",
             ts=ts,
             rank_position=rank,
-            shelf=doc.get("shelf", "recency"),
+            shelf=doc.get("shelf", "recent"),
             request_id=request_id,
         )
 

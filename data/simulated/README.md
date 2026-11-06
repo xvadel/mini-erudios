@@ -1,11 +1,13 @@
-# Simulated Behaviour Bots — mini-erudios (M4)
+# Simulated Behaviour Bots — mini-erudios (M5)
 
-This folder contains simulated user accounts, generated data, and evaluation ground truth for **mini-erudios**.
+This folder contains simulated user accounts, generated data, and evaluation ground truth for **mini-erudios** under Content-Based Recommendation (M5).
 
 > [!WARNING]
 > **SIMULATED DATA NOTICE & CIRCULARITY CAVEAT:**
 > All accounts prefixed with `sim_` and marked `is_simulated = 1` are artificial bots running on a simulated clock.
 > **Circularity Caveat:** The generative behavioral model used by the bots shares foundational assumptions with the recommender algorithms (e.g. topic-tag matching, sigmoidal preference responses). Results and offline evaluation metrics derived from bot activity reflect these programmed assumptions and do not substitute for real human user experiments.
+>
+> **M4 Baseline Archive:** The initial recency baseline run is archived in `data/simulated/m4_recency/`.
 
 ---
 
@@ -66,14 +68,44 @@ All 10 Drifter accounts undergo an interest drift on **Day 11**:
 
 ---
 
-## 3. Implementation Details & Architectural Caveats
+## 3. M5 Results & Shelf Comparison
+
+In M5, bots with $\ge 3$ interactions receive content-based recommendations served on `shelf='for_you'`; new bots in cold-start ($< 3$ interactions) or empty-profile fallback receive `shelf='recent'`.
+
+### 3.1 Event Summary (40 Bots × 21 Days, SEED=42)
+- **Total simulated accounts:** 40
+- **Total events:** 20,063
+- **Canonical Reproducibility Hash:** `f3af5a5cf41fd0b6db4151099bbae4a191cccf69f6f9ed2df3110d3cf8ee0cdd`
+
+```
+Archetype              | Impressions | Opens  | Reads  | Saves  | Dismiss | Ratings
+---------------------------------------------------------------------------------
+broad_explorer         | 3,595       | 550    | 105    | 42     | 54      | 178    
+drifter                | 4,502       | 550    | 270    | 131    | 78      | 214    
+focused_deep_reader    | 5,607       | 469    | 164    | 80     | 58      | 235    
+skimmer                | 2,462       | 550    | 0      | 9      | 120     | 40     
+```
+
+### 3.2 Shelf Performance ('for_you' vs 'recent')
+
+```
+Shelf        | Impressions | Opens   | Reads   | Saves   | Open-Rate  | Save-Rate
+--------------------------------------------------------------------------------
+for_you      | 15,226      | 1,991   | 507     | 244     |    13.08% |    1.60%
+recent       | 940         | 128     | 32      | 18      |    13.62% |    1.91%
+```
+
+> [!NOTE]
+> **Observation on Metrics:** Over the 21 days, `for_you` served 94.2% of all impressions (15,226 items) as bots quickly crossed the 3-interaction threshold. Open-rate is 13.08% on `for_you` vs 13.62% on `recent`, and save-rate is 1.60% vs 1.91%. In our small 55-document corpus, after bots interact with their top-preference items in the first few sessions, candidate saturation and position discount lead to lower marginal conversion rates across the long tail of the 21-day simulation.
+
+---
+
+## 4. Implementation Details & Architectural Caveats
 
 1. **In-Process ASGI Transport (`httpx.ASGITransport`):**
    Bots communicate strictly via HTTP client calls through `httpx.ASGITransport(app=app)`. This executes the full ASGI pipeline (middleware, sessions, CSRF token validation, route matching, templates, error handling) in-memory without operating over raw network TCP sockets.
-2. **Exposure Bias at M4:**
-   At milestone M4, the feed is served by the `RecencyBaseline` stub. Consequently, the bots only interact with documents surfaced by recency. This simulation will be regenerated after Content-Based (CB) filtering is implemented in M5 to reflect adaptive recommendation.
-3. **Ground Truth Isolation:**
+2. **Ground Truth Isolation:**
    Each bot's true archetype, reading level, and complete hidden interest vector are persisted in `data/simulated/ground_truth.json` completely outside the SQLite application database. Recommender modules cannot read this file.
-4. **Reproducibility:**
+3. **Reproducibility:**
    With fixed seed `SEED = 42`, running the simulation against a fresh database produces a bitwise identical event sequence and reproducible event hash over `(username, doc_id, type, value, rank_position, shelf, ts)`.
 
