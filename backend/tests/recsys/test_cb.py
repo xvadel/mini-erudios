@@ -71,7 +71,6 @@ def test_fake_embedding_determinism() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_tfidf_oracle_fixture1_standard_corpus() -> None:
     """
     Oracle comparison on standard small corpus.
@@ -108,7 +107,6 @@ def test_tfidf_oracle_fixture1_standard_corpus() -> None:
     np.testing.assert_allclose(fitted_index.doc_matrix, expected_matrix, atol=1e-6)
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_tfidf_oracle_fixture2_repeated_terms() -> None:
     """Oracle comparison with repeated terms (verifies sublinear_tf=False raw counts)."""
     corpus = [
@@ -126,7 +124,6 @@ def test_tfidf_oracle_fixture2_repeated_terms() -> None:
     np.testing.assert_allclose(fitted_index.doc_matrix, expected_matrix, atol=1e-6)
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_tfidf_oracle_fixture3_out_of_vocabulary() -> None:
     """Oracle comparison for transform on out-of-vocabulary terms."""
     train_corpus = [

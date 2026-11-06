@@ -31,6 +31,8 @@ Key Definitions & Semantics:
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
@@ -60,6 +62,12 @@ DEFAULT_ROCCHIO_ALPHA: float = 0.0    # inertia on existing profile
 DEFAULT_ROCCHIO_BETA: float = 1.0     # weight for positive centroid
 DEFAULT_ROCCHIO_GAMMA: float = 0.5    # weight for negative centroid
 DEFAULT_HALF_LIFE_DAYS: float = 7.0   # exponential decay half-life
+
+# Token pattern matching scikit-learn default: words of >= 2 characters
+_TOKEN_RE = re.compile(r"(?u)\b\w\w+\b")
+
+# Global TF-IDF index — built at app start, refitted on ingest
+_GLOBAL_INDEX: TfidfIndex | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -125,8 +133,28 @@ class TfidfIndex:
     version: int = 0
 
     def transform(self, texts: list[str]) -> np.ndarray:
-        """Transform new texts into the fitted TF-IDF vector space."""
-        raise NotImplementedError("To be implemented by human (M5)")
+        """
+        Transform new texts into the fitted TF-IDF vector space.
+
+        Out-of-vocabulary terms are silently ignored. Documents that have no
+        in-vocabulary terms produce a zero vector.
+        """
+        n_samples = len(texts)
+        n_features = len(self.vocabulary)
+        result = np.zeros((n_samples, n_features), dtype=np.float64)
+        for i, text in enumerate(texts):
+            tokens = _TOKEN_RE.findall(text.lower())
+            tf: dict[int, int] = {}
+            for tok in tokens:
+                col = self.vocabulary.get(tok)
+                if col is not None:
+                    tf[col] = tf.get(col, 0) + 1
+            for col, count in tf.items():
+                result[i, col] = float(count) * self.idf[col]
+            norm = np.linalg.norm(result[i])
+            if norm > 1e-12:
+                result[i] /= norm
+        return result
 
 
 # ---------------------------------------------------------------------------
@@ -188,8 +216,105 @@ def cosine_sim(a: np.ndarray, b: np.ndarray) -> Any:
 
 
 def build_tfidf(docs: list[dict[str, Any]] | list[str]) -> TfidfIndex:
-    """Fit a TF-IDF index over the given corpus of documents."""
-    raise NotImplementedError("To be implemented by human (M5)")
+    """
+    Fit a TF-IDF index over the given corpus of documents.
+
+    Mathematical and Algorithmic Specifications:
+    --------------------------------------------
+    1. Preprocessing & Tokenisation:
+       - Lowercase all text.
+       - Token pattern: regex r'(?u)\\b\\w\\w+\\b' (words of 2+ alphanumeric characters).
+    2. Term Frequency (TF):
+       - Raw count tf(t, d) = count of term t in document d (sublinear_tf=False).
+    3. Inverse Document Frequency (IDF):
+       - Smooth IDF matching sklearn TfidfVectorizer(smooth_idf=True):
+         idf(t) = ln((1 + N) / (1 + df(t))) + 1.0
+    4. Weighting & Normalisation:
+       - tfidf(t, d) = tf(t, d) * idf(t)
+       - L2 row normalisation: v / ||v||_2.
+    5. Parity & Oracle:
+       - Matches sklearn.TfidfVectorizer(smooth_idf=True, norm='l2', sublinear_tf=False)
+         within 1e-6 tolerance.
+    6. Index Lifecycle:
+       - Ingesting new docs changes N and df(t), requiring refit and incrementing version.
+    """
+    global _GLOBAL_INDEX
+
+    if not docs:
+        idx = TfidfIndex(version=(_GLOBAL_INDEX.version + 1) if _GLOBAL_INDEX else 0)
+        _GLOBAL_INDEX = idx
+        return idx
+
+    ids: list[str] = []
+    texts: list[str] = []
+    for doc in docs:
+        if isinstance(doc, str):
+            ids.append(str(hash(doc)))
+            texts.append(doc)
+        else:
+            ids.append(str(doc.get("id", "")))
+            parts = []
+            if doc.get("title"):
+                parts.append(doc["title"])
+            if doc.get("text"):
+                parts.append(doc["text"])
+            topics = doc.get("topics", [])
+            if isinstance(topics, str):
+                try:
+                    topics = json.loads(topics)
+                except (json.JSONDecodeError, ValueError):
+                    topics = []
+            if topics:
+                parts.append(" ".join(str(t) for t in topics))
+            texts.append(" ".join(parts))
+
+    n_samples = len(texts)
+
+    tokenised: list[list[str]] = []
+    vocab_set: set[str] = set()
+    for text in texts:
+        tokens = _TOKEN_RE.findall(text.lower())
+        tokenised.append(tokens)
+        vocab_set.update(tokens)
+
+    vocabulary: dict[str, int] = {term: i for i, term in enumerate(sorted(vocab_set))}
+    n_features = len(vocabulary)
+
+    df = np.zeros(n_features, dtype=np.int64)
+    for tokens in tokenised:
+        seen_in_doc: set[int] = set()
+        for tok in tokens:
+            col = vocabulary.get(tok)
+            if col is not None and col not in seen_in_doc:
+                df[col] += 1
+                seen_in_doc.add(col)
+
+    idf = np.log((1.0 + n_samples) / (1.0 + df.astype(np.float64))) + 1.0
+
+    doc_matrix = np.zeros((n_samples, n_features), dtype=np.float64)
+    for row_idx, tokens in enumerate(tokenised):
+        tf: dict[int, int] = {}
+        for tok in tokens:
+            col = vocabulary.get(tok)
+            if col is not None:
+                tf[col] = tf.get(col, 0) + 1
+        for col, count in tf.items():
+            doc_matrix[row_idx, col] = float(count) * idf[col]
+
+    norms = np.linalg.norm(doc_matrix, axis=1, keepdims=True)
+    norms = np.where(norms < 1e-12, 1.0, norms)
+    doc_matrix /= norms
+
+    new_version = (_GLOBAL_INDEX.version + 1) if _GLOBAL_INDEX else 0
+    idx = TfidfIndex(
+        vocabulary=vocabulary,
+        idf=idf,
+        doc_ids=ids,
+        doc_matrix=doc_matrix,
+        version=new_version,
+    )
+    _GLOBAL_INDEX = idx
+    return idx
 
 
 def implicit_score(events: list[dict[str, Any]]) -> dict[str, float]:
