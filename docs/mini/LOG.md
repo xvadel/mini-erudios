@@ -32,3 +32,57 @@ tightened (done rows require non-empty Files + Tests + existing Evidence paths).
 Put `docs/MILESTONES.md` directly at `docs/mini/MILESTONES.md` from the start.
 
 ---
+
+## M2 — LLM Topic Tagging
+
+**Date:** 2026-11-06
+**Branch:** main
+
+## What was done
+
+Implemented full LLM-based topic tagging pipeline per the M2 spec:
+
+### Files created
+
+| File | Purpose |
+|------|---------|
+| `data/taxonomy.yml` | 25-topic closed taxonomy with slugs + human labels |
+| `backend/src/erudios/llm/client.py` | `LLMClient` Protocol, `OpenAIClient` (httpx, no SDK), `FakeLLM`, `Usage` dataclass |
+| `backend/src/erudios/corpus/tagging.py` | `tag()`, `tag_corpus()`, `TagResponse` (Pydantic), truncation, retry logic |
+| `prompts/tag_doc.v1.md` | Direct JSON response prompt with security delimiting notice |
+| `prompts/tag_doc.v2.md` | Chain-of-thought prompt (Step 1–4 reasoning before JSON) |
+| `backend/tests/llm/test_client.py` | 6 FakeLLM unit tests |
+| `backend/tests/corpus/test_tagging.py` | 10 tagging tests (truncation, injection, retry, etc.) |
+| `scripts/eval_tagging.py` | Eval script: micro-F1, per-topic P/R, schema rate, latency, cost |
+| `scripts/sweep_temperature.py` | Temperature sweep {0, 0.3, 0.7, 1.0} × 3 runs, Jaccard stability |
+
+### Design decisions
+
+- **Truncation:** `MAX_CHARS = 4000` applied before building the prompt. Document sits inside `<document>…</document>` delimiters (untrusted-data boundary).
+- **Retry:** Up to `MAX_RETRIES = 2` retries on JSON parse or Pydantic validation error. Returns `[]` on persistent failure — never raises in production path.
+- **Pydantic validation:** `TagResponse.topics` validator silently filters any slug not in the taxonomy. Invalid slugs cannot be injected by document content (tested).
+- **Cost tracking:** `OpenAIClient.usage` is a `Usage` dataclass with `input_tokens`, `output_tokens`, `estimated_cost_usd` (rates overridable via env vars).
+- **FakeLLM:** Records all calls; `calls` property returns a copy. Satisfies `LLMClient` Protocol.
+- **v2 prompt:** Uses `_extract_json()` to find the last `{…}` block — robust to chain-of-thought prose before the JSON.
+- **Eval / sweep scripts:** Both gracefully exit with code 0 and a helpful message when prerequisites (labels or API key) are missing.
+
+### Test results
+
+52 tests passed (up from 36 in M1); `ruff check .` clean.
+
+### LLM matrix
+
+4 L4 rows updated to `done`:
+- LLM for structured topic tagging
+- Text generation / decoding strategies
+- Prompt engineering (versioned prompts)
+- Tokens and context window
+
+### What to do next (human)
+
+1. Provide `data/labels/topics.jsonl` with 60 hand-labelled documents.
+2. Set `LLM_API_KEY` (and optionally `LLM_BASE_URL`, `LLM_MODEL`).
+3. Run `uv run python scripts/eval_tagging.py` → `reports/tagging_eval.md`
+4. Run `uv run python scripts/sweep_temperature.py` → `reports/temperature_sweep.md`
+
+---

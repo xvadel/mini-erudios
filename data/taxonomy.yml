@@ -1,0 +1,55 @@
+# Closed taxonomy — 25 topic slugs for mini-erudios
+# Used by corpus/tagging.py and prompt tag_doc.v*.md
+# Slugs are immutable identifiers; labels are for display only.
+
+topics:
+  - slug: llm
+    label: "Large Language Models"
+  - slug: fine-tuning
+    label: "Fine-tuning"
+  - slug: open-models
+    label: "Open-source Models"
+  - slug: embeddings
+    label: "Embeddings"
+  - slug: llm-agents
+    label: "LLM Agents"
+  - slug: rag
+    label: "Retrieval-Augmented Generation"
+  - slug: transformers
+    label: "Transformers Architecture"
+  - slug: rlhf
+    label: "Reinforcement Learning from Human Feedback"
+  - slug: prompting
+    label: "Prompt Engineering"
+  - slug: evals
+    label: "LLM Evaluation"
+  - slug: llm-apps
+    label: "LLM Applications"
+  - slug: mlops
+    label: "MLOps"
+  - slug: ai-engineering
+    label: "AI Engineering"
+  - slug: recommender-systems
+    label: "Recommender Systems"
+  - slug: collaborative-filtering
+    label: "Collaborative Filtering"
+  - slug: python
+    label: "Python"
+  - slug: backend
+    label: "Backend Development"
+  - slug: apis
+    label: "APIs"
+  - slug: vector-db
+    label: "Vector Databases"
+  - slug: tool-calling
+    label: "Tool Calling"
+  - slug: security
+    label: "Security"
+  - slug: data-engineering
+    label: "Data Engineering"
+  - slug: nlp
+    label: "Natural Language Processing"
+  - slug: benchmarks
+    label: "Benchmarks"
+  - slug: math-cs-foundations
+    label: "Math & CS Foundations"
