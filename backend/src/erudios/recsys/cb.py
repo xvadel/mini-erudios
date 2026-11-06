@@ -318,8 +318,88 @@ def build_tfidf(docs: list[dict[str, Any]] | list[str]) -> TfidfIndex:
 
 
 def implicit_score(events: list[dict[str, Any]]) -> dict[str, float]:
-    """Map user interaction events to a per-document score dict."""
-    raise NotImplementedError("To be implemented by human (M5)")
+    """
+    Map user interaction events to a per-document implicit score dict.
+
+    Returns: dict[doc_id -> float] containing only docs with interactions.
+    Impressions are silently ignored (not interactions).
+
+    Scoring precedence (per doc_id):
+    1. If any 'rate' event exists for the doc → use the LATEST rating (by ts,
+       ISO-8601 sort is correct since all timestamps are zone-aware UTC).
+       Mapping: value 4–5 → +4.0, value 3 → 0.0, value 1–2 → -1.0.
+    2. Otherwise → score = MAX over event scores (not sum), where:
+         'open'  → 1.0
+         'read'  → 2.0 if summed dwell_seconds >= READ_MIN_DWELL_SECONDS else 1.0
+         'save'  → 3.0
+         'dismiss' → -1.0
+
+    Timestamp for time-decay (returned separately via implicit_score only as a
+    score value; decay is applied in user_profile) = latest ts across all
+    interaction events for the doc.
+
+    Design decisions documented here:
+    - read dwell is summed across all read events (a user may read in multiple
+      sessions); if the total crosses 60 s the quality label flips to 2.0.
+    - rating precedence uses the LATEST timestamp so a user can revise opinions;
+      using MAX would prevent downgrading a previous 5-star to 1-star.
+    - MAX (not sum) over non-rating events prevents artificially inflating scores
+      by repeated openings.
+    - Neutral rating (3) → 0.0 is included in the returned dict so callers know
+      the user rated the doc; a 0.0 score is excluded from both centroids in
+      user_profile.
+    """
+    # Accumulate per doc
+    doc_dwell: dict[str, float] = {}
+    doc_ratings: dict[str, list[tuple[str, int]]] = {}  # doc_id -> [(ts, value)]
+    doc_max_implicit: dict[str, float] = {}
+    doc_has_interaction: set[str] = set()
+
+    for ev in events:
+        etype = ev.get("type", "")
+        if etype not in INTERACTION_EVENT_TYPES:
+            continue  # skip impressions and unknown event types
+
+        doc_id: str = str(ev["doc_id"])
+        ts: str = str(ev.get("ts", ""))
+        doc_has_interaction.add(doc_id)
+
+        if etype == "rate":
+            value = int(ev.get("value") or 0)
+            doc_ratings.setdefault(doc_id, []).append((ts, value))
+
+        elif etype == "read":
+            dwell = float(ev.get("dwell_seconds") or 0)
+            doc_dwell[doc_id] = doc_dwell.get(doc_id, 0.0) + dwell
+
+        elif etype in ("open", "save", "dismiss"):
+            score_map = {"open": 1.0, "save": 3.0, "dismiss": -1.0}
+            s = score_map[etype]
+            if doc_id not in doc_max_implicit or s > doc_max_implicit[doc_id]:
+                doc_max_implicit[doc_id] = s
+
+    # Resolve read events: treat as open (1.0) or long-read (2.0)
+    for doc_id, total_dwell in doc_dwell.items():
+        read_score = 2.0 if total_dwell >= READ_MIN_DWELL_SECONDS else 1.0
+        if doc_id not in doc_max_implicit or read_score > doc_max_implicit[doc_id]:
+            doc_max_implicit[doc_id] = read_score
+
+    # Build final scores
+    scores: dict[str, float] = {}
+    for doc_id in doc_has_interaction:
+        if doc_id in doc_ratings:
+            # Latest rating wins: ISO-8601 timestamps sort lexicographically
+            latest_ts, latest_val = max(doc_ratings[doc_id], key=lambda x: x[0])
+            if latest_val >= 4:
+                scores[doc_id] = 4.0
+            elif latest_val == 3:
+                scores[doc_id] = 0.0
+            else:
+                scores[doc_id] = -1.0
+        else:
+            scores[doc_id] = doc_max_implicit.get(doc_id, 0.0)
+
+    return scores
 
 
 def user_profile(

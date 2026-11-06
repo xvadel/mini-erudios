@@ -189,7 +189,6 @@ def test_cosine_sim_oracle_vs_sklearn() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 def test_implicit_score_rules() -> None:
     """
     Verify single implicit scoring map and precedence rules:
