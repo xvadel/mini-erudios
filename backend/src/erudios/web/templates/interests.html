@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}My Interests — erudios{% endblock %}
+{% block content %}
+<h1>My Interests</h1>
+<p style="color:#555;margin-bottom:1rem">Topics inferred from your reading behaviour and onboarding selections.</p>
+{% if interests %}
+<div class="card">
+  <table style="width:100%;border-collapse:collapse;font-size:.9rem">
+    <thead><tr style="text-align:left;color:#6b7280;font-size:.8rem;border-bottom:1px solid #e5e7eb">
+      <th style="padding:.4rem .8rem">Topic</th>
+      <th>Source</th>
+      <th>Weight</th>
+      <th>Updated</th>
+    </tr></thead>
+    <tbody>
+    {% for interest in interests %}
+    <tr style="border-bottom:1px solid #f3f4f6">
+      <td style="padding:.4rem .8rem"><span class="chip">{{ interest.topic }}</span></td>
+      <td style="padding:.4rem">{{ interest.source }}</td>
+      <td style="padding:.4rem">{{ "%.2f"|format(interest.weight) }}</td>
+      <td style="padding:.4rem;color:#9ca3af;font-size:.8rem">{{ interest.updated_at[:10] }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p style="font-size:.85rem;color:#9ca3af;margin-top:.5rem">Interest editing will be available after M9 (scrutable profile).</p>
+{% else %}
+<div class="card"><p>No interests yet. <a href="/onboarding">Set your interests</a> or start reading.</p></div>
+{% endif %}
+{% endblock %}
+

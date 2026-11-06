@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Feed — erudios{% endblock %}
+{% block content %}
+<h1>Your Feed</h1>
+{% for doc in docs %}
+<div class="card">
+  <div class="meta">
+    <span class="shelf-label">{{ doc.shelf }}</span>
+    &nbsp;·&nbsp;{{ doc.source }}
+    {% if doc.published_at %}&nbsp;·&nbsp;{{ doc.published_at[:10] }}{% endif %}
+    &nbsp;·&nbsp;{{ doc.word_count }} words
+  </div>
+  <h2><a href="/doc/{{ doc.id }}" style="color:#1d4ed8;text-decoration:none">{{ doc.title or "(Untitled)" }}</a></h2>
+  {% if doc.topics %}
+  <div style="margin-top:.4rem">
+    {% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<div class="card"><p>No documents yet. <a href="/onboarding">Set your interests</a> or wait for ingestion.</p></div>
+{% endfor %}
+{% endblock %}
+

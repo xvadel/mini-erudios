@@ -3,7 +3,8 @@
 scripts/check_traceability.py
 
 Parses the traceability matrices in docs/mini/llm/README.md and
-docs/mini/irs/README.md and fails (exit 1) if any row marked "done":
+docs/mini/irs/README.md and fails (exit 1) if any row marked "done"
+or "justified":
 
   1. Has no backtick-quoted path in the "Files (paths)" column.
   2. Has no backtick-quoted path in the "Tests" column.
@@ -11,6 +12,12 @@ docs/mini/irs/README.md and fails (exit 1) if any row marked "done":
      that does not exist on disk.
   4. References a backtick-quoted path in "Files (paths)" or "Tests"
      that does not exist on disk.
+
+Status semantics:
+  todo      — work not yet done; no path checks.
+  done      — fully implemented; all file/test/evidence paths must exist.
+  justified — intentionally not implemented; the referenced path in
+              "Files (paths)" must exist and explain the decision.
 
 Usage:
     uv run python scripts/check_traceability.py
@@ -41,6 +48,7 @@ COL_STATUS = 8  # appended by us as the 9th column
 
 _TODO_SENTINEL = "todo"
 _DONE_SENTINEL = "done"
+_JUSTIFIED_SENTINEL = "justified"
 
 _PATH_RE = re.compile(r"`([^`]+)`")
 
@@ -79,13 +87,18 @@ def extract_paths(cell: str) -> list[str]:
 def check_matrix(md_path: Path) -> list[str]:
     """Return a list of error messages for *md_path*.
 
-    Rules enforced for every row whose Status == "done":
-    - "Files (paths)" must contain at least one backtick-quoted path, and every
-      such path must exist on disk.
-    - "Tests" must contain at least one backtick-quoted path, and every such
-      path must exist on disk.
-    - Every backtick-quoted path in "Evidence (results/plot/trace)" must exist
-      on disk.
+    Rules enforced:
+    - For rows with Status == "done":
+        "Files (paths)" must contain at least one backtick-quoted path, and every
+        such path must exist on disk.
+        "Tests" must contain at least one backtick-quoted path, and every such
+        path must exist on disk.
+        Every backtick-quoted path in "Evidence (results/plot/trace)" must exist.
+    - For rows with Status == "justified":
+        "Files (paths)" must contain at least one backtick-quoted path (the
+        justification document), and every such path must exist on disk.
+        "Tests" column is not required (concept intentionally not implemented).
+        Every backtick-quoted path in "Evidence (results/plot/trace)" must exist.
     """
     if not md_path.exists():
         return [f"Matrix file missing: {md_path}"]
@@ -95,30 +108,47 @@ def check_matrix(md_path: Path) -> list[str]:
 
     for row in rows:
         status = row.get("Status", "").strip().lower()
-        if status != _DONE_SENTINEL:
+        if status not in (_DONE_SENTINEL, _JUSTIFIED_SENTINEL):
             continue
 
         concept = row.get("Concept", "?")
         rel = md_path.relative_to(REPO_ROOT)
 
-        # --- Files and Tests: must be non-empty AND all paths must exist ---
-        for col_key in ("Files (paths)", "Tests"):
-            cell = row.get(col_key, "")
+        if status == _DONE_SENTINEL:
+            # --- Files and Tests: must be non-empty AND all paths must exist ---
+            for col_key in ("Files (paths)", "Tests"):
+                cell = row.get(col_key, "")
+                paths = extract_paths(cell)
+                if not paths:
+                    errors.append(
+                        f"[{rel}] Concept '{concept}' — {col_key}: "
+                        f"done row must contain at least one backtick-quoted path"
+                    )
+                for rel_path in paths:
+                    abs_path = REPO_ROOT / rel_path
+                    if not abs_path.exists():
+                        errors.append(
+                            f"[{rel}] Concept '{concept}' — {col_key}: "
+                            f"path not found: {rel_path}"
+                        )
+        elif status == _JUSTIFIED_SENTINEL:
+            # --- Files only: the justification document must exist ---
+            cell = row.get("Files (paths)", "")
             paths = extract_paths(cell)
             if not paths:
                 errors.append(
-                    f"[{rel}] Concept '{concept}' — {col_key}: "
-                    f"done row must contain at least one backtick-quoted path"
+                    f"[{rel}] Concept '{concept}' — Files (paths): "
+                    f"justified row must reference the justification document"
                 )
             for rel_path in paths:
                 abs_path = REPO_ROOT / rel_path
                 if not abs_path.exists():
                     errors.append(
-                        f"[{rel}] Concept '{concept}' — {col_key}: "
-                        f"path not found: {rel_path}"
+                        f"[{rel}] Concept '{concept}' — Files (paths): "
+                        f"justification path not found: {rel_path}"
                     )
 
-        # --- Evidence: every path listed must exist ---
+        # --- Evidence: every path listed must exist (both done and justified) ---
         evidence_cell = row.get("Evidence (results/plot/trace)", "")
         for rel_path in extract_paths(evidence_cell):
             abs_path = REPO_ROOT / rel_path

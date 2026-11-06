@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Sign up — erudios{% endblock %}
+{% block content %}
+<div style="max-width:400px;margin:4rem auto">
+  <div class="card">
+    <h1>Create account</h1>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="post" action="/signup">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Username</label>
+      <input name="username" type="text" required minlength="3" autocomplete="username">
+      <label>Password</label>
+      <input name="password" type="password" required minlength="6" autocomplete="new-password">
+      <button class="btn btn-primary" style="width:100%;margin-top:.5rem">Sign up</button>
+    </form>
+    <p style="margin-top:1rem;font-size:.9rem;text-align:center">Already have an account? <a href="/login">Log in</a></p>
+  </div>
+</div>
+{% endblock %}
+

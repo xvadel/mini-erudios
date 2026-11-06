@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Trending — erudios{% endblock %}
+{% block content %}
+<h1>Trending <span style="font-size:.85rem;font-weight:400;color:#9ca3af">(stub — real trending scores in M10)</span></h1>
+{% for doc in docs %}
+<div class="card">
+  <div class="meta">{{ doc.source }} {% if doc.published_at %}· {{ doc.published_at[:10] }}{% endif %}</div>
+  <h2><a href="/doc/{{ doc.id }}" style="color:#1d4ed8;text-decoration:none">{{ doc.title or "(Untitled)" }}</a></h2>
+  {% if doc.topics %}<div style="margin-top:.4rem">{% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}</div>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}
+

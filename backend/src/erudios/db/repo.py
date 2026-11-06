@@ -1,0 +1,337 @@
+"""
+erudios/db/repo.py
+
+SQLite repository layer for mini-erudios.
+
+All DB access goes through this module; the rest of the codebase never
+imports sqlite3 directly.  A single WAL-mode connection is opened per
+process (thread-safe via check_same_thread=False + our own serialisation
+via the GIL for single-threaded FastAPI).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+_SCHEMA = Path(__file__).parent / "schema.sql"
+_DEFAULT_DB = Path(__file__).resolve().parents[4] / "data" / "erudios.db"
+
+
+def _db_path() -> Path:
+    p = os.getenv("DB_PATH")
+    return Path(p) if p else _DEFAULT_DB
+
+
+def _connect() -> sqlite3.Connection:
+    db = _db_path()
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db), check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+# Module-level singleton connection (fine for single-process dev server)
+_conn: sqlite3.Connection | None = None
+
+
+def get_conn() -> sqlite3.Connection:
+    global _conn
+    if _conn is None:
+        _conn = _connect()
+        _apply_schema(_conn)
+    return _conn
+
+
+def _apply_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(_SCHEMA.read_text(encoding="utf-8"))
+    conn.commit()
+
+
+def reset_conn() -> None:
+    """Close and discard the connection (used in tests)."""
+    global _conn
+    if _conn is not None:
+        _conn.close()
+        _conn = None
+
+
+# ---------------------------------------------------------------------------
+# User helpers
+# ---------------------------------------------------------------------------
+
+
+def create_user(username: str, password_hash: str, *, is_simulated: bool = False) -> int:
+    """Insert a user and return the new id.  Raises sqlite3.IntegrityError on duplicate."""
+    conn = get_conn()
+    cur = conn.execute(
+        "INSERT INTO users (username, password_hash, is_simulated) VALUES (?, ?, ?)",
+        (username, password_hash, 1 if is_simulated else 0),
+    )
+    conn.commit()
+    return cur.lastrowid  # type: ignore[return-value]
+
+
+def get_user_by_username(username: str) -> sqlite3.Row | None:
+    return get_conn().execute(
+        "SELECT * FROM users WHERE username = ?", (username,)
+    ).fetchone()
+
+
+def get_user_by_id(user_id: int) -> sqlite3.Row | None:
+    return get_conn().execute(
+        "SELECT * FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+
+
+# ---------------------------------------------------------------------------
+# Session helpers
+# ---------------------------------------------------------------------------
+
+SESSION_TTL_HOURS = 72
+
+
+def create_session(user_id: int) -> str:
+    """Create a session and return the opaque token."""
+    token = uuid.uuid4().hex
+    expires = (datetime.now(UTC) + timedelta(hours=SESSION_TTL_HOURS)).isoformat()
+    get_conn().execute(
+        "INSERT INTO sessions (session_token, user_id, expires_at) VALUES (?, ?, ?)",
+        (token, user_id, expires),
+    )
+    get_conn().commit()
+    return token
+
+
+def get_session(token: str) -> sqlite3.Row | None:
+    """Return session row if valid and not expired."""
+    now = datetime.now(UTC).isoformat()
+    return get_conn().execute(
+        "SELECT * FROM sessions WHERE session_token = ? AND expires_at > ?",
+        (token, now),
+    ).fetchone()
+
+
+def delete_session(token: str) -> None:
+    get_conn().execute("DELETE FROM sessions WHERE session_token = ?", (token,))
+    get_conn().commit()
+
+
+def delete_expired_sessions() -> int:
+    now = datetime.now(UTC).isoformat()
+    cur = get_conn().execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+    get_conn().commit()
+    return cur.rowcount
+
+
+# ---------------------------------------------------------------------------
+# Doc index helpers
+# ---------------------------------------------------------------------------
+
+
+def upsert_doc(doc: dict[str, Any]) -> None:
+    """Insert or replace a document in the docs table."""
+    topics_json = json.dumps(doc.get("topics", []))
+    get_conn().execute(
+        """
+        INSERT OR REPLACE INTO docs
+            (id, url, title, source, type, language, published_at, fetched_at, word_count, topics)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            doc["id"],
+            doc["url"],
+            doc.get("title", ""),
+            doc.get("source", ""),
+            doc.get("type", "article"),
+            doc.get("language", "en"),
+            doc.get("published_at"),
+            doc.get("fetched_at", ""),
+            doc.get("word_count", 0),
+            topics_json,
+        ),
+    )
+    get_conn().commit()
+
+
+def get_doc(doc_id: str) -> sqlite3.Row | None:
+    return get_conn().execute("SELECT * FROM docs WHERE id = ?", (doc_id,)).fetchone()
+
+
+def list_docs(
+    *,
+    limit: int = 50,
+    offset: int = 0,
+    order_by: str = "published_at DESC",
+) -> list[sqlite3.Row]:
+    # Allowlist to avoid SQL injection from order_by
+    _allowed_order = {
+        "published_at DESC", "published_at ASC",
+        "fetched_at DESC", "fetched_at ASC",
+        "word_count DESC",
+    }
+    if order_by not in _allowed_order:
+        order_by = "published_at DESC"
+    return get_conn().execute(
+        f"SELECT * FROM docs ORDER BY {order_by} LIMIT ? OFFSET ?",  # noqa: S608
+        (limit, offset),
+    ).fetchall()
+
+
+def count_docs() -> int:
+    row = get_conn().execute("SELECT COUNT(*) FROM docs").fetchone()
+    return int(row[0]) if row else 0
+
+
+# ---------------------------------------------------------------------------
+# Event helpers
+# ---------------------------------------------------------------------------
+
+
+def log_event(
+    *,
+    user_id: int,
+    doc_id: str,
+    event_type: str,
+    ts: str,
+    dwell_seconds: float | None = None,
+    value: int | None = None,
+    rank_position: int | None = None,
+    shelf: str | None = None,
+    request_id: str | None = None,
+) -> int:
+    cur = get_conn().execute(
+        """
+        INSERT INTO events
+            (user_id, doc_id, type, ts, dwell_seconds, value, rank_position, shelf, request_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (user_id, doc_id, event_type, ts, dwell_seconds, value, rank_position, shelf, request_id),
+    )
+    get_conn().commit()
+    return cur.lastrowid  # type: ignore[return-value]
+
+
+def get_user_events(user_id: int, *, limit: int = 500) -> list[sqlite3.Row]:
+    return get_conn().execute(
+        "SELECT * FROM events WHERE user_id = ? ORDER BY ts DESC LIMIT ?",
+        (user_id, limit),
+    ).fetchall()
+
+
+def get_latest_rating(user_id: int, doc_id: str) -> int | None:
+    """Return the latest rating value (1–5) for a user/doc pair, or None."""
+    row = get_conn().execute(
+        """
+        SELECT value FROM events
+        WHERE user_id = ? AND doc_id = ? AND type = 'rate' AND value IS NOT NULL
+        ORDER BY ts DESC LIMIT 1
+        """,
+        (user_id, doc_id),
+    ).fetchone()
+    return int(row["value"]) if row else None
+
+
+# ---------------------------------------------------------------------------
+# Saved helpers
+# ---------------------------------------------------------------------------
+
+
+def save_doc(user_id: int, doc_id: str) -> None:
+    get_conn().execute(
+        "INSERT OR IGNORE INTO saved (user_id, doc_id) VALUES (?, ?)",
+        (user_id, doc_id),
+    )
+    get_conn().commit()
+
+
+def unsave_doc(user_id: int, doc_id: str) -> None:
+    get_conn().execute(
+        "DELETE FROM saved WHERE user_id = ? AND doc_id = ?",
+        (user_id, doc_id),
+    )
+    get_conn().commit()
+
+
+def get_saved_docs(user_id: int) -> list[sqlite3.Row]:
+    return get_conn().execute(
+        """
+        SELECT d.*, s.saved_at
+        FROM saved s
+        JOIN docs d ON d.id = s.doc_id
+        WHERE s.user_id = ?
+        ORDER BY s.saved_at DESC
+        """,
+        (user_id,),
+    ).fetchall()
+
+
+def is_saved(user_id: int, doc_id: str) -> bool:
+    row = get_conn().execute(
+        "SELECT 1 FROM saved WHERE user_id = ? AND doc_id = ?",
+        (user_id, doc_id),
+    ).fetchone()
+    return row is not None
+
+
+# ---------------------------------------------------------------------------
+# Interest helpers
+# ---------------------------------------------------------------------------
+
+
+def set_interests(user_id: int, topics: list[str], *, source: str = "onboarding") -> None:
+    """Replace a user's interests for the given source."""
+    conn = get_conn()
+    conn.execute(
+        "DELETE FROM interests WHERE user_id = ? AND source = ?",
+        (user_id, source),
+    )
+    for topic in topics:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO interests (user_id, topic, source)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, topic, source),
+        )
+    conn.commit()
+
+
+def get_interests(user_id: int) -> list[sqlite3.Row]:
+    return get_conn().execute(
+        "SELECT * FROM interests WHERE user_id = ? ORDER BY weight DESC",
+        (user_id,),
+    ).fetchall()
+
+
+# ---------------------------------------------------------------------------
+# User meta helpers (level, languages; from onboarding)
+# ---------------------------------------------------------------------------
+
+
+def set_user_meta(user_id: int, key: str, value: str) -> None:
+    """Upsert a meta preference (e.g. level, languages) for a user."""
+    get_conn().execute(
+        """
+        INSERT OR REPLACE INTO user_meta (user_id, key, value)
+        VALUES (?, ?, ?)
+        """,
+        (user_id, key, value),
+    )
+    get_conn().commit()
+
+
+def get_user_meta(user_id: int, key: str) -> str | None:
+    """Return the meta value for the given key, or None if not set."""
+    row = get_conn().execute(
+        "SELECT value FROM user_meta WHERE user_id = ? AND key = ?",
+        (user_id, key),
+    ).fetchone()
+    return row["value"] if row else None

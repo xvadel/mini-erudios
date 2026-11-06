@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Onboarding — erudios{% endblock %}
+{% block content %}
+<h1>Tell us about yourself</h1>
+<p style="color:#555;margin-bottom:1.5rem">Pick topics, your level, and languages. We'll use these to personalise your feed.</p>
+<form method="post" action="/onboarding">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <h2 style="font-size:1rem;font-weight:600;margin-bottom:.5rem">Topics</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1.5rem">
+    {% for topic in taxonomy %}
+    <label style="display:flex;align-items:center;gap:.35rem;background:#fff;border:1.5px solid #d1d5db;border-radius:20px;padding:.4rem 1rem;cursor:pointer;font-size:.9rem;transition:border-color .15s">
+      <input type="checkbox" name="topics" value="{{ topic.slug }}" style="width:auto;margin:0">
+      {{ topic.label }}
+    </label>
+    {% endfor %}
+  </div>
+
+  <h2 style="font-size:1rem;font-weight:600;margin-bottom:.5rem">Your level</h2>
+  <div style="display:flex;gap:.6rem;margin-bottom:1.5rem">
+    {% for lvl in [("beginner","Beginner"),("intermediate","Intermediate"),("advanced","Advanced")] %}
+    <label style="display:flex;align-items:center;gap:.35rem;background:#fff;border:1.5px solid #d1d5db;border-radius:20px;padding:.4rem 1rem;cursor:pointer;font-size:.9rem">
+      <input type="radio" name="level" value="{{ lvl[0] }}" style="width:auto;margin:0" {% if loop.first %}required{% endif %}>
+      {{ lvl[1] }}
+    </label>
+    {% endfor %}
+  </div>
+
+  <h2 style="font-size:1rem;font-weight:600;margin-bottom:.5rem">Languages you read</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1.5rem">
+    {% for lang in [("en","English"),("ar","Arabic"),("fr","French"),("de","German"),("es","Spanish")] %}
+    <label style="display:flex;align-items:center;gap:.35rem;background:#fff;border:1.5px solid #d1d5db;border-radius:20px;padding:.4rem 1rem;cursor:pointer;font-size:.9rem">
+      <input type="checkbox" name="languages" value="{{ lang[0] }}" style="width:auto;margin:0" {% if lang[0] == "en" %}checked{% endif %}>
+      {{ lang[1] }}
+    </label>
+    {% endfor %}
+  </div>
+
+  <button class="btn btn-primary">Continue →</button>
+  <a href="/feed" style="margin-left:1rem;font-size:.9rem;color:#6b7280">Skip for now</a>
+</form>
+{% endblock %}

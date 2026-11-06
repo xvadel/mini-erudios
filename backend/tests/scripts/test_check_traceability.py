@@ -1,4 +1,4 @@
-﻿"""Tests for scripts/check_traceability.py.
+"""Tests for scripts/check_traceability.py.
 
 Fixture matrix covers:
   - todo row           -> always passes (skipped)
@@ -96,6 +96,24 @@ _CASES = [
         "done_bad_evidence",
         f"| M1 | TF-IDF | weights | `{_FILE}` | `{_TEST}` | `missing/plot.png` | s1 | w | done |\n",
         [_FILE, _TEST],
+        1,
+    ),
+    (
+        "justified_good",
+        "| Module 2 — CF | Collaborative filtering — intentionally not implemented | No CF; sparse bot data | `docs/mini/irs/why_not_cf.md` | — | — | — | — | justified |\n",
+        ["docs/mini/irs/why_not_cf.md"],
+        0,
+    ),
+    (
+        "justified_missing_file",
+        "| Module 2 — CF | Collaborative filtering — intentionally not implemented | No CF; sparse bot data | `docs/mini/irs/why_not_cf.md` | — | — | — | — | justified |\n",
+        [],
+        1,
+    ),
+    (
+        "justified_no_files",
+        "| Module 2 — CF | Collaborative filtering — intentionally not implemented | No CF; sparse bot data | none | — | — | — | — | justified |\n",
+        [],
         1,
     ),
 ]

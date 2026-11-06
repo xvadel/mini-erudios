@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.title }} — erudios{% endblock %}
+{% block head %}
+<style>
+  .doc-body{white-space:pre-wrap;font-size:.95rem;line-height:1.75;background:#fff;padding:1.5rem;border-radius:8px;margin-top:1rem;max-height:70vh;overflow-y:auto}
+  .action-bar{display:flex;gap:.6rem;margin:1rem 0;align-items:center;flex-wrap:wrap}
+  #dwell-info{font-size:.8rem;color:#9ca3af;margin-left:auto}
+  .stars{display:flex;gap:.2rem}
+  .star-btn{background:none;border:none;cursor:pointer;font-size:1.4rem;color:#d1d5db;padding:0;line-height:1;transition:color .1s}
+  .star-btn:hover,.star-btn.active{color:#f59e0b}
+  .star-btn:hover ~ .star-btn{color:#d1d5db}
+  .stars:hover .star-btn{color:#f59e0b}
+  .stars:hover .star-btn:hover ~ .star-btn{color:#d1d5db}
+</style>
+{% endblock %}
+{% block content %}
+<div style="margin-bottom:.5rem"><a href="/feed" style="color:#6b7280;font-size:.9rem">← Back to feed</a></div>
+<h1>{{ doc.title or "(Untitled)" }}</h1>
+<div class="meta" style="color:#6b7280;font-size:.85rem;margin:.4rem 0 .8rem">
+  {{ doc.source }}
+  {% if doc.published_at %} · {{ doc.published_at[:10] }}{% endif %}
+  · {{ doc.word_count }} words
+  · <a href="{{ doc.url }}" target="_blank" rel="noopener" style="color:#2563eb">Original ↗</a>
+</div>
+
+{% if doc.topics %}
+<div style="margin-bottom:.8rem">{% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}</div>
+{% endif %}
+
+<div class="action-bar">
+  <button class="btn {% if saved %}btn-secondary{% else %}btn-primary{% endif %}" id="btn-save" data-doc="{{ doc.id }}" onclick="doAction('save')">
+    {% if saved %}✓ Saved{% else %}Save{% endif %}
+  </button>
+  <button class="btn btn-secondary" id="btn-dismiss" data-doc="{{ doc.id }}" onclick="doAction('dismiss')">Dismiss</button>
+
+  <div class="stars" id="star-rating" title="Rate this doc">
+    {% for n in range(1, 6) %}
+    <button class="star-btn {% if current_rating and current_rating >= n %}active{% endif %}"
+            id="star-{{ n }}" onclick="doRate({{ n }})" title="{{ n }} star{% if n > 1 %}s{% endif %}">★</button>
+    {% endfor %}
+  </div>
+  <span id="rating-label" style="font-size:.8rem;color:#9ca3af">{% if current_rating %}Rated {{ current_rating }}★{% else %}Rate{% endif %}</span>
+
+  <span id="dwell-info">Reading time: 0s</span>
+</div>
+
+<div class="doc-body" id="doc-body">{{ full_text }}</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const DOC_ID = "{{ doc.id }}";
+let dwellSeconds = 0;
+let startTime = Date.now();
+
+function updateDwell() {
+  dwellSeconds = Math.round((Date.now() - startTime) / 1000);
+  document.getElementById("dwell-info").textContent = "Reading time: " + dwellSeconds + "s";
+}
+
+setInterval(() => {
+  updateDwell();
+  if (dwellSeconds > 0 && dwellSeconds % 15 === 0) {
+    fetch("/event/dwell", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({doc_id: DOC_ID, dwell_seconds: dwellSeconds})
+    });
+  }
+}, 1000);
+
+async function doAction(action) {
+  const resp = await fetch("/event/action", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({doc_id: DOC_ID, action: action})
+  });
+  if (resp.ok) {
+    if (action === "save") {
+      const btn = document.getElementById("btn-save");
+      btn.textContent = "✓ Saved";
+      btn.className = "btn btn-secondary";
+    } else if (action === "dismiss") {
+      window.location.href = "/feed";
+    }
+  }
+}
+
+async function doRate(value) {
+  const resp = await fetch("/event/action", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({doc_id: DOC_ID, action: "rate", value: value})
+  });
+  if (resp.ok) {
+    // Update star highlights
+    for (let i = 1; i <= 5; i++) {
+      const btn = document.getElementById("star-" + i);
+      btn.classList.toggle("active", i <= value);
+    }
+    document.getElementById("rating-label").textContent = "Rated " + value + "★";
+  }
+}
+</script>
+{% endblock %}

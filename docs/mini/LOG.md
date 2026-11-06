@@ -86,3 +86,43 @@ Implemented full LLM-based topic tagging pipeline per the M2 spec:
 4. Run `uv run python scripts/sweep_temperature.py` → `reports/temperature_sweep.md`
 
 ---
+
+## M3 — Web App: Accounts, Reader, Event Capture
+
+**Date:** 2026-11-06  
+**Branch:** main
+
+## What was done
+
+Built the complete web application and event logging system per M3 and v4 delta spec:
+
+### Files created / updated
+
+| File | Purpose |
+|------|---------|
+| `backend/src/erudios/db/schema.sql` | SQLite schema with `users`, `sessions`, `docs`, `events` (with `value`), `saved`, `interests`, `user_meta` |
+| `backend/src/erudios/db/repo.py` | Data access layer for users, sessions, documents, events, saved items, interests, user metadata |
+| `backend/src/erudios/web/app.py` | FastAPI application factory, router inclusion, static files mount |
+| `backend/src/erudios/web/auth.py` | Argon2id password hashing, CSRF double-submit protection, session management, `resolve_ts` (simulation time guard) |
+| `backend/src/erudios/web/routes/auth_routes.py` | Sign-up, login, logout routes with CSRF validation |
+| `backend/src/erudios/web/routes/feed_routes.py` | Feed (impression logging), reader (open & heartbeat dwell logging), saved, onboarding, interests, trending, and `/event/action` (save/dismiss/rate) |
+| `backend/src/erudios/web/templates/*.html` | Jinja2 templates: base, signup, login, onboarding (topics, level, languages), feed, reader (1–5 star rating), saved, interests, trending, error |
+| `backend/src/erudios/recsys/interface.py` | `Recommender` Protocol and `RecencyBaseline` stub |
+| `backend/tests/web/test_web.py` | 18 acceptance tests (auth flow, duplicate prevention, CSRF, impression logging, dwell, save, rate 1–5, latest-rating-wins, simulation clock guard) |
+| `scripts/check_traceability.py` | Updated to recognize and enforce `justified` status |
+| `backend/tests/scripts/test_check_traceability.py` | Added unit tests for `justified` status checking |
+| `docs/mini/irs/README.md` | IRS traceability matrix updated (v4 CF row, onboarding and user activity rows marked `done`) |
+
+### Key Decisions
+
+- **Rating representation:** Events table includes a `value` column (integer 1–5). Events remain append-only, and `repo.get_latest_rating()` retrieves the latest rating per (user, doc).
+- **Onboarding:** Captures topics (taxonomy), reading level (beginner/intermediate/advanced), and languages; stored in `interests` and `user_meta`.
+- **Simulation Clock:** `X-Sim-Time` header overrides timestamps if and only if `SIMULATION=1`. Tested and guarded.
+- **CSRF & Modern Starlette:** Explicitly pass `request` and set CSRF cookie directly on `TemplateResponse` to maintain session and CSRF integrity across all endpoints.
+
+### Result
+
+- 73 tests passing (`pytest` clean).
+- `ruff check .` clean.
+- `scripts/check_traceability.py` passes.
+
