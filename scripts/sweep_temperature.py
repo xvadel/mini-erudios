@@ -136,7 +136,7 @@ def main() -> None:
         sys.exit(0)
 
     from erudios.corpus.tagging import tag  # noqa: PLC0415
-    from erudios.llm.client import OpenAIClient  # noqa: PLC0415
+    from erudios.llm.client import make_client  # noqa: PLC0415
 
     # Determine document set
     if LABELS_PATH.exists():
@@ -160,7 +160,7 @@ def main() -> None:
         total_count = 0
 
         for run_idx in range(N_RUNS):
-            client = OpenAIClient()
+            client = make_client()
             run_topics: list[list[str]] = []
             for doc in docs:
                 topics = tag(doc, client, temperature=temp)

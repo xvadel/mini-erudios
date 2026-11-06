@@ -1,0 +1,56 @@
+{"id": "8b57107d8c760bf9a30685ef9b70bd4814027506", "title": "Common pitfalls when building generative AI applications", "source": "Chip Huyen", "topics": ["llm-apps", "ai-engineering", "prompting"]}
+{"id": "adfd540de302030442d5185443bcf838fcc3e894", "title": "Agents", "source": "Chip Huyen", "topics": ["llm-agents", "tool-calling", "llm"]}
+{"id": "21fea981794b2c45db4e842f7cc3941b7bf2a2bd", "title": "Building A Generative AI Platform", "source": "Chip Huyen", "topics": ["llm-apps", "ai-engineering", "mlops"]}
+{"id": "7ca4a3a870c7a5fd67e7ecbd9900055e5b1706d7", "title": "Measuring personal growth", "source": "Chip Huyen", "topics": ["ai-engineering"]}
+{"id": "e8358df7d7184544b4037ce920bfc54291954e89", "title": "What I learned from looking at 900 most popular open source AI tools", "source": "Chip Huyen", "topics": ["open-models", "llm-apps", "ai-engineering"]}
+{"id": "256663348b94da817a09033c981c7b265d083a57", "title": "Patterns for Building Cybersecurity Evals", "source": "Eugene Yan", "topics": ["evals", "security", "llm"]}
+{"id": "9f523b90c0ac1c646a9f5144fb1b13a20855f5d5", "title": "How to Work and Compound with AI", "source": "Eugene Yan", "topics": ["ai-engineering", "llm-apps"]}
+{"id": "be9b9cf6ada6f913ae360a338ef4a2b75433b24e", "title": "2025 Year in Review", "source": "Eugene Yan", "topics": ["ai-engineering", "evals"]}
+{"id": "4baf7c250cfca022a2244e0a9ddb8808535299b2", "title": "Product Evals in Three Simple Steps", "source": "Eugene Yan", "topics": ["evals", "llm-apps", "ai-engineering"]}
+{"id": "af75b020c8874a10aa5095115b3beba881afe1ab", "title": "Advice for New Principal Tech ICs (i.e., Notes to Myself)", "source": "Eugene Yan", "topics": ["ai-engineering"]}
+{"id": "5503e14be81f4e0a11e17144c431311f0c2658b0", "title": "Tutorial - User Guide", "source": "FastAPI Docs — Tutorial", "topics": ["backend", "apis", "python"]}
+{"id": "f006335e9d752bce23728c046f75d94b0c970fae", "title": "First Steps", "source": "FastAPI Docs — Tutorial", "topics": ["backend", "apis", "python"]}
+{"id": "ac092965bac7ba2c8be9086bd5d4d0967109f322", "title": "Path Parameters", "source": "FastAPI Docs — Tutorial", "topics": ["backend", "apis", "python"]}
+{"id": "8122629605c371dcebbdd78ebd8001c8f49c180b", "title": "Query Parameters", "source": "FastAPI Docs — Tutorial", "topics": ["backend", "apis", "python"]}
+{"id": "d7620b05cbcce7426d9722f90c94f75308898f26", "title": "Request Body", "source": "FastAPI Docs — Tutorial", "topics": ["backend", "apis", "python"]}
+{"id": "1d85159df10a99741569f3db4a0fa332cc6783e9", "title": "microsoft/autogen", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "tool-calling", "llm"]}
+{"id": "dcf45705efec5975444175b7c64adf685854ee1b", "title": "2noise/ChatTTS", "source": "GitHub: LLM agent repos", "topics": ["open-models", "llm"]}
+{"id": "0c225b4f567f0f12853079912c8a59b2bda3b7b9", "title": "agentscope-ai/agentscope", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "tool-calling", "llm"]}
+{"id": "989730a7a3515d417297d6e27c131d4e99b49c92", "title": "titanwings/distilly", "source": "GitHub: LLM agent repos", "topics": ["fine-tuning", "llm"]}
+{"id": "7b9913c0c9bd1a5cfd13e84b8a58892d509a9398", "title": "HKUDS/DeepCode", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "llm", "benchmarks"]}
+{"id": "18cd9a16bb86842f0422dbe63b0302c5cbce20d4", "title": "open-webui/open-webui", "source": "GitHub: RAG repos", "topics": ["rag", "llm-apps", "backend"]}
+{"id": "2f4fb6238fa8f15c1abd426d06fe617a00a8209c", "title": "langchain-ai/langchain", "source": "GitHub: RAG repos", "topics": ["rag", "llm-agents", "llm-apps"]}
+{"id": "b409dc7b8493b72378e884c89cdd651343e64c0f", "title": "Shubhamsaboo/awesome-llm-apps", "source": "GitHub: RAG repos", "topics": ["llm-apps", "rag", "llm-agents"]}
+{"id": "dd6a9d14a094d1594baeb964ac415610498cc4a0", "title": "Graphify-Labs/graphify", "source": "GitHub: RAG repos", "topics": ["rag", "vector-db"]}
+{"id": "b8da10635efbda0c4c165e7fe1eeef9cfbfe64a1", "title": "thedotmack/claude-mem", "source": "GitHub: RAG repos", "topics": ["rag", "llm-agents"]}
+{"id": "b30def484e2df2e5096b13e1ef2817298bcd6fa3", "title": "qdrant/qdrant", "source": "GitHub: recommender-system repos", "topics": ["vector-db", "rag", "embeddings"]}
+{"id": "80260b283f26f8211dc0730b045ce35d61ab5f54", "title": "d2l-ai/d2l-en", "source": "GitHub: recommender-system repos", "topics": ["llm", "transformers", "math-cs-foundations"]}
+{"id": "02c59591aba41d55ce645ca05972583a291af484", "title": "weaviate/weaviate", "source": "GitHub: recommender-system repos", "topics": ["vector-db", "rag", "embeddings"]}
+{"id": "abae94308d8deb3b49cc65d7e862a53b67fcb2c7", "title": "lancedb/lancedb", "source": "GitHub: recommender-system repos", "topics": ["vector-db", "rag", "embeddings"]}
+{"id": "3197f8eecc69d39462fa9d717684b73ae32335b2", "title": "gorse-io/gorse", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "collaborative-filtering"]}
+{"id": "48ac9eccb51bdf6e06b253185151e82658537aa6", "title": "How To Use Decision Models for Evals – Hamel's Blog", "source": "Hamel Husain", "topics": ["evals", "llm", "ai-engineering"]}
+{"id": "77544766b84c4ff026f57685365d9f01e85f4a5d", "title": "Claude's new auto eval tool – Hamel's Blog", "source": "Hamel Husain", "topics": ["evals", "llm", "ai-engineering"]}
+{"id": "b8fcb7456281be230e57765504af5dfece90ad89", "title": "AI Evals: Everything You Need to Know – Hamel's Blog", "source": "Hamel Husain", "topics": ["evals", "llm", "benchmarks"]}
+{"id": "f41228624352b575d2106d3fcdb535c7de71a63d", "title": "\"It's Hard to Eval\" Is a Product Smell – Hamel's Blog", "source": "Hamel Husain", "topics": ["evals", "llm-apps", "ai-engineering"]}
+{"id": "3e84f3519b030947e6224f7f5ccbb2a25f815f9c", "title": "The Revenge of the Data Scientist – Hamel's Blog", "source": "Hamel Husain", "topics": ["ai-engineering", "data-engineering", "mlops"]}
+{"id": "7ae8eb20550eee7692436f1c407fce5b64ca68f4", "title": "NVIDIA Nemotron 3.5 Transcribe and Granary v2", "source": "Hugging Face Blog", "topics": ["open-models", "llm", "fine-tuning"]}
+{"id": "db98bf59a6c7e4204871c9f544fd7cc3019a06a7", "title": "Build specialized multimodal models with LFM3", "source": "Hugging Face Blog", "topics": ["open-models", "fine-tuning", "llm"]}
+{"id": "34370e88c88d0cd43d961feeb9f737a92f7f63fb", "title": "Can we trust LLMs to judge whether a research idea is novel?", "source": "Hugging Face Blog", "topics": ["evals", "llm", "benchmarks"]}
+{"id": "6430909168b586858591a32fd2f7f0e213984c90", "title": "Does Your Model Run on AWS Trainium? Look It Up", "source": "Hugging Face Blog", "topics": ["open-models", "mlops", "ai-engineering"]}
+{"id": "95eb6975ad2450494f977e3b3b02ec023bf4f2c5", "title": "Turning Database Grading into RL Rewards: Post-Training Agents with ThinkingBox", "source": "Hugging Face Blog", "topics": ["rlhf", "llm-agents", "fine-tuning"]}
+{"id": "b44fa46ddb2918a2c5f5b5b6d40256c44f2f4f07", "title": "Harness Engineering for Self-Improvement", "source": "Lil'Log (Lilian Weng)", "topics": ["rlhf", "llm", "fine-tuning"]}
+{"id": "480567089286a92f10c6038975c02c889c6df101", "title": "Scaling Laws, Carefully", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "benchmarks", "math-cs-foundations"]}
+{"id": "7c3d2110aab58c05058c9a572f50462581482a7a", "title": "Why We Think", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "transformers", "prompting"]}
+{"id": "d6a564474cc27030fec23a849cda3c9062c121f6", "title": "Reward Hacking in Reinforcement Learning", "source": "Lil'Log (Lilian Weng)", "topics": ["rlhf", "llm", "math-cs-foundations"]}
+{"id": "f63a064d4c04212ef44819b76d6982d76b20e0f0", "title": "Extrinsic Hallucinations in LLMs", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "evals", "nlp"]}
+{"id": "e0a3011ff47ee65dd0d6bad9cc4f4b5574fa6201", "title": "The Python Tutorial", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "4c004fa8cd0054ac08a2b40b96d087f2b9956ae7", "title": "1. Whetting Your Appetite", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "4eb5e050d258c5191833ad833e58174816ece893", "title": "2. Using the Python Interpreter", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "87070e868eebf91f41ac366e371b1b6b493e124f", "title": "3. An Informal Introduction to Python", "source": "Python Docs — Tutorial", "topics": ["python", "math-cs-foundations"]}
+{"id": "a88d2525b5b9214c0a8d6698ced64e5cbc95f1ec", "title": "4. More Control Flow Tools", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "52ced88a57d975486cb59c4279c5407e6a979fc2", "title": "A quote from Ted Sanders", "source": "Simon Willison's Weblog", "topics": ["llm", "prompting"]}
+{"id": "94bdedac0696aac15663941b60b0f1d2a5da08a0", "title": "GitHub Octoverse 2026", "source": "Simon Willison's Weblog", "topics": ["ai-engineering", "open-models"]}
+{"id": "d6316526146016648924f0aa6a158baa8209f764", "title": "The October inflection point for vibe game development", "source": "Simon Willison's Weblog", "topics": ["llm-apps", "llm"]}
+{"id": "2812ff85caf0a240e4f7754d9708354f51179199", "title": "GPT-6.1 Terra", "source": "Simon Willison's Weblog", "topics": ["llm", "benchmarks", "open-models"]}
+{"id": "0821e0cfddae297eede11d9f772d3eb62f791a7b", "title": "Research: webframe: evaluated as a scraper and a sandbox", "source": "Simon Willison's Weblog", "topics": ["llm-apps", "security", "ai-engineering"]}
+

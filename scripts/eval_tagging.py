@@ -163,11 +163,18 @@ def _run_eval(
     total = 0
     latencies_ms: list[float] = []
 
-    for doc_id, true_topics in labels.items():  # noqa: B007
+    # Gemini free tier: ~15 RPM → 4 s between requests to stay safely within limit.
+    # Set EVAL_REQUEST_DELAY env var to override (e.g. "0" when using a paid key).
+    request_delay = float(os.getenv("EVAL_REQUEST_DELAY", "4.0"))
+
+    for idx, (doc_id, true_topics) in enumerate(labels.items()):  # noqa: B007
         raw = corpus.get(doc_id)
         if raw is None:
             continue
         doc = Document.model_validate(raw)
+
+        if idx > 0 and request_delay > 0:
+            time.sleep(request_delay)
 
         t0 = time.perf_counter()
         topics = tag(doc, client, prompt_version=prompt_version)
@@ -178,6 +185,7 @@ def _run_eval(
         total += 1
         if topics is not None:  # tag() never returns None, but guard anyway
             schema_valid += 1
+        print(f"  [{total}/{len(labels)}] {doc.title[:60]!r} → {topics}")
 
     micro_f1 = _micro_f1(predictions, labels)
     schema_valid_rate = schema_valid / total if total else 0.0
@@ -237,7 +245,7 @@ def main() -> None:
         )
         sys.exit(1)
 
-    from erudios.llm.client import OpenAIClient  # noqa: PLC0415
+    from erudios.llm.client import FallbackClient, make_client  # noqa: PLC0415
 
     corpus = _load_corpus()
     labels = _load_labels()
@@ -248,8 +256,10 @@ def main() -> None:
     results: list[dict[str, Any]] = []
     for version in ("v1", "v2"):
         print(f"\n[eval_tagging] Running prompt {version}…")
-        client = OpenAIClient()
+        client = make_client()
         row = _run_eval(version, corpus, labels, client)
+        if isinstance(client, FallbackClient):
+            row["fallback_count"] = client.fallback_count
         results.append(row)
         print(f"  micro_F1={row['micro_f1']:.4f}  schema_valid={row['schema_valid_rate']:.4f}"
               f"  avg_latency={row['avg_latency_ms']:.0f}ms  cost=${row['total_cost_usd']:.4f}")
