@@ -208,6 +208,10 @@ def explain(
                 if row and row["topics"]:
                     try:
                         dt = json.loads(row["topics"]) if isinstance(row["topics"], str) else row["topics"]
+                        if not dt:
+                            continue
+                        if muted_topics and set(dt).issubset(muted_topics):
+                            continue
                         if set(dt) & user_topics:
                             matching_indices.append(i)
                     except Exception:

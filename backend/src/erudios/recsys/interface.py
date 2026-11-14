@@ -55,8 +55,7 @@ class RecencyBaseline:
 
         muted_topics = repo.get_muted_topics(user_id) if hasattr(repo, "get_muted_topics") else set()
 
-        fetch_limit = k + len(seen) + (len(muted_topics) * 5 if muted_topics else 0) if exclude_seen else k
-        rows = repo.list_docs(limit=fetch_limit, order_by="published_at DESC")
+        rows = repo.list_docs(limit=5000, order_by="published_at DESC")
         result = []
         for row in rows:
             doc_id = str(row["id"])

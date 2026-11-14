@@ -43,7 +43,14 @@
   </div>
 </div>
 {% else %}
+{% if all_muted %}
+<div class="card" style="border-left:4px solid #ef4444;background:#fff5f5">
+  <h2 style="font-size:1.05rem;color:#b91c1c;margin-bottom:.3rem">All unread documents are currently muted</h2>
+  <p style="color:#7f1d1d;font-size:.9rem">Every remaining document in your feed matches your muted topics list. Visit <a href="/interests" style="color:#b91c1c;font-weight:600;text-decoration:underline">My Interests</a> to unmute topics and restore recommendations.</p>
+</div>
+{% else %}
 <div class="card"><p>No documents yet. <a href="/onboarding">Set your interests</a> or wait for ingestion.</p></div>
+{% endif %}
 {% endfor %}
 {% endblock %}
 

@@ -169,12 +169,37 @@ async def feed(
             request_id=request_id,
         )
 
+    all_muted = False
+    if not docs:
+        muted_topics = repo.get_muted_topics(user["id"])
+        if muted_topics:
+            from erudios.recsys.cb import INTERACTION_EVENT_TYPES  # noqa: PLC0415
+
+            raw_events = repo.get_user_events(user["id"], limit=5000)
+            seen = {
+                str(ev["doc_id"])
+                for ev in raw_events
+                if ev.get("type") in INTERACTION_EVENT_TYPES
+            }
+            all_docs = repo.list_docs(limit=5000)
+            unread_docs = [d for d in all_docs if str(d["id"]) not in seen]
+            if unread_docs:
+                all_unread_muted = True
+                for d in unread_docs:
+                    topics_raw = d["topics"] if "topics" in d.keys() else d.get("topics")
+                    dt = json.loads(topics_raw) if isinstance(topics_raw, str) else (topics_raw or [])
+                    if not dt or not set(dt).issubset(muted_topics):
+                        all_unread_muted = False
+                        break
+                all_muted = all_unread_muted
+
     resp = templates.TemplateResponse(
         request=request,
         name="feed.html",
         context={
             "user": user,
             "docs": docs,
+            "all_muted": all_muted,
             "csrf_token": csrf,
             "request_id": request_id,
         },

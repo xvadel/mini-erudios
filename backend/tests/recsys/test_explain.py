@@ -13,6 +13,8 @@ Tests for S1:
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from erudios.db import repo
 from erudios.recsys.cb import (
@@ -369,4 +371,118 @@ def test_web_routes_why_this_and_mute(monkeypatch):
     )
     assert unmute_resp.status_code == 303
     assert "llm" not in repo.get_muted_topics(user_id)
+
+
+def test_onboarding_prior_q0_ignores_fully_muted_docs():
+    """Verify (a): Onboarding prior q0 strictly ignores documents whose tags are all muted."""
+    _seed_test_corpus()
+    user_id = repo.create_user("user_q0_test", "hash_q0")
+
+    # User onboarded with topics: python and apis
+    repo.set_interests(user_id, ["python", "apis"], source="onboarding")
+
+    # Mute 'apis'
+    repo.mute_topic(user_id, "apis")
+
+    # Recommend with no interactions (pure cold start -> tests q0 and fallback)
+    # Under recommend_cb, q0 matching must NOT pull doc_fastapi_2 if its tags become fully muted
+    # Let's mute both 'python' and 'apis':
+    repo.mute_topic(user_id, "python")
+    # Now all tags for doc_fastapi_2 (['python', 'apis']) are fully muted!
+
+    recs = recommend_cb(user_id=user_id, k=5, exclude_seen=False)
+    # Since all onboarding topics are muted, user_topics is empty -> q0 is zero vector -> returns []
+    assert len(recs) == 0
+
+
+def test_recency_and_empty_candidate_fallback_excludes_fully_muted_docs():
+    """Verify (b): Recency baseline and CB fallbacks strictly exclude fully-muted documents."""
+    _seed_test_corpus()
+    user_id = repo.create_user("user_fallback_test", "hash_fb")
+
+    # Mute 'llm'
+    repo.mute_topic(user_id, "llm")
+
+    # Recency baseline directly
+    from erudios.recsys.interface import RecencyBaseline
+    recency = RecencyBaseline()
+    recent_docs = recency.recommend(user_id=user_id, k=10, exclude_seen=False)
+
+    for d in recent_docs:
+        topics = d.get("topics", [])
+        if topics:
+            assert not set(topics).issubset({"llm"}), f"Fully muted doc {d['id']} found in recency baseline!"
+    assert "doc_only_llm" not in [d["id"] for d in recent_docs]
+
+    # ContentBasedRecommender fallback when CB candidates are empty:
+    # Give user 3 interactions with python docs so it's in CB mode
+    repo.log_event(user_id=user_id, doc_id="doc_fastapi_1", event_type="read", ts="2026-01-10T10:00:00Z", dwell_seconds=90.0)
+    repo.log_event(user_id=user_id, doc_id="doc_fastapi_2", event_type="read", ts="2026-01-10T10:05:00Z", dwell_seconds=90.0)
+    repo.log_event(user_id=user_id, doc_id="doc_fastapi_cand", event_type="read", ts="2026-01-10T10:10:00Z", dwell_seconds=90.0)
+
+    # Now all python docs are seen. The only remaining unread docs in seed corpus are LLM docs.
+    # User has 'llm' muted. Therefore CB candidate set is empty, and recency fallback is triggered.
+    recommender = ContentBasedRecommender()
+    fallback_recs = recommender.recommend(user_id=user_id, k=5)
+
+    # All unread docs have ['llm'] which is muted, so fallback must NOT return them silently!
+    for d in fallback_recs:
+        topics = d.get("topics", [])
+        if topics:
+            assert not set(topics).issubset({"llm"}), f"Fully muted doc {d['id']} found in empty-candidate fallback!"
+    assert "doc_only_llm" not in [d["id"] for d in fallback_recs]
+
+
+def test_all_unread_docs_muted_shows_clear_feed_message(monkeypatch):
+    """Verify (c): When every remaining unread doc is muted, feed displays clear notice card."""
+    _seed_test_corpus()
+    monkeypatch.setenv("FAST_HASHER", "1")
+
+    # Ensure corpus files are loaded so we have the full document set
+    import erudios.web.routes.feed_routes as fr
+    fr._ensure_corpus_loaded()
+
+    client = TestClient(app, follow_redirects=False)
+
+    # Sign up
+    r_get = client.get("/signup")
+    csrf = r_get.cookies.get("csrf_token", "")
+    signup_resp = client.post(
+        "/signup",
+        data={"username": "muted_feed_tester", "password": "password123", "password_confirm": "password123", "csrf_token": csrf},
+    )
+    session_cookie = signup_resp.cookies.get("session") or signup_resp.cookies.get("session_token")
+    if not session_cookie:
+        r_login_get = client.get("/login")
+        login_csrf = r_login_get.cookies.get("csrf_token", "")
+        login_resp = client.post(
+            "/login",
+            data={"username": "muted_feed_tester", "password": "password123", "csrf_token": login_csrf},
+        )
+        session_cookie = login_resp.cookies.get("session") or login_resp.cookies.get("session_token")
+    client.cookies.set("session", session_cookie)
+
+    user = repo.get_user_by_username("muted_feed_tester")
+    user_id = user["id"]
+
+    # Mute all topics present across all docs in the database
+    all_docs = repo.list_docs(limit=5000)
+    for d in all_docs:
+        topics_raw = d["topics"] if "topics" in d.keys() else d.get("topics")
+        dt = json.loads(topics_raw) if isinstance(topics_raw, str) else (topics_raw or [])
+        for t in dt:
+            repo.mute_topic(user_id, t)
+
+    # Request feed
+    feed_resp = client.get("/feed")
+    assert feed_resp.status_code == 200
+
+    # Must contain the clear message
+    assert "All unread documents are currently muted" in feed_resp.text
+    assert "Every remaining document in your feed matches your muted topics list" in feed_resp.text
+    assert "/interests" in feed_resp.text
+
+    # Must NOT render any document cards
+    assert 'class="shelf-label"' not in feed_resp.text
+
 
