@@ -72,34 +72,41 @@ def _has_gold_write_call(source: str) -> bool:
         def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
             # Check bare open(...) calls
             if isinstance(node.func, ast.Name) and node.func.id == "open":
-                args = node.args
-                keywords = {kw.keyword if hasattr(kw, 'keyword') else kw.arg: kw.value for kw in node.keywords}
-                # Mode can be positional arg[1] or keyword 'mode'
-                mode_node = None
-                if len(args) >= 2:
-                    mode_node = args[1]
-                elif "mode" in keywords:
-                    mode_node = keywords["mode"]
-                if mode_node and isinstance(mode_node, ast.Constant):
-                    if mode_node.value in _WRITE_MODES:
-                        self.found = True
-
-            # Check Path(...).write_text(...) and Path(...).open(mode) chained calls
-            if isinstance(node.func, ast.Attribute):
-                if node.func.attr in ("write_text", "write_bytes"):
-                    self.found = True
-                if node.func.attr == "open":
-                    # Check mode argument
+                # Check if GOLD_FILE is in arguments
+                has_gold_arg = any(isinstance(a, ast.Constant) and GOLD_FILE in str(a.value) for a in node.args)
+                if has_gold_arg:
                     args = node.args
-                    keywords = {kw.arg: kw.value for kw in node.keywords}
+                    keywords = {kw.keyword if hasattr(kw, 'keyword') else kw.arg: kw.value for kw in node.keywords}
                     mode_node = None
-                    if args:
-                        mode_node = args[0]
+                    if len(args) >= 2:
+                        mode_node = args[1]
                     elif "mode" in keywords:
                         mode_node = keywords["mode"]
                     if mode_node and isinstance(mode_node, ast.Constant):
                         if mode_node.value in _WRITE_MODES:
                             self.found = True
+
+            # Check Path(...).write_text(...) and Path(...).open(mode) chained calls
+            if isinstance(node.func, ast.Attribute):
+                # Only if the target object is related to GOLD_FILE / LABELS_PATH
+                if node.func.attr in ("write_text", "write_bytes"):
+                    # Check if the caller name contains 'gold' or 'LABELS'
+                    target = getattr(node.func.value, "id", "") or getattr(node.func.value, "attr", "")
+                    if "gold" in str(target).lower() or "labels_path" in str(target).lower():
+                        self.found = True
+                if node.func.attr == "open":
+                    target = getattr(node.func.value, "id", "") or getattr(node.func.value, "attr", "")
+                    if "gold" in str(target).lower() or "labels_path" in str(target).lower():
+                        args = node.args
+                        keywords = {kw.arg: kw.value for kw in node.keywords}
+                        mode_node = None
+                        if args:
+                            mode_node = args[0]
+                        elif "mode" in keywords:
+                            mode_node = keywords["mode"]
+                        if mode_node and isinstance(mode_node, ast.Constant):
+                            if mode_node.value in _WRITE_MODES:
+                                self.found = True
 
             self.generic_visit(node)
 

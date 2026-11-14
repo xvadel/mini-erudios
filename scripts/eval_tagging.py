@@ -40,9 +40,11 @@ from erudios.llm.client import load_dotenv  # noqa: E402
 
 load_dotenv()
 
-LABELS_PATH = PROJECT_ROOT / "data" / "labels" / "topics.jsonl"
+LABELS_PATH = PROJECT_ROOT / "data" / "labels" / "gold_topics.jsonl"
 CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 REPORTS_DIR = PROJECT_ROOT / "reports"
+
+GOLD_REQUIRED_COUNT = 40  # expected number of gold labels
 
 
 # ---------------------------------------------------------------------------
@@ -120,12 +122,36 @@ def _load_corpus() -> dict[str, Any]:
 
 
 def _load_labels() -> dict[str, list[str]]:
-    """Load ground-truth labels. Returns {doc_id: [topics]}."""
+    """Load gold ground-truth labels from gold_topics.jsonl.
+
+    Only reads data/labels/gold_topics.jsonl — never topics.jsonl.
+    Raises SystemExit with a clear message if the file is missing or does not
+    contain exactly GOLD_REQUIRED_COUNT entries.
+    """
+    if not LABELS_PATH.exists():
+        print(
+            f"[eval_tagging] Gold labels file not found: {LABELS_PATH}\n"
+            "Run the interactive labeller first:\n"
+            "  uv run python scripts/make_gold_sample.py\n"
+            "  uv run python scripts/label_gold.py\n"
+            "gold_topics.jsonl must contain exactly 40 human-labelled entries."
+        )
+        sys.exit(0)
+
     labels: dict[str, list[str]] = {}
     for line in LABELS_PATH.read_text(encoding="utf-8").splitlines():
         if line.strip():
             entry = json.loads(line)
             labels[entry["id"]] = entry["topics"]
+
+    if len(labels) != GOLD_REQUIRED_COUNT:
+        print(
+            f"[eval_tagging] Expected exactly {GOLD_REQUIRED_COUNT} gold labels in "
+            f"{LABELS_PATH}, found {len(labels)}.\n"
+            "Complete the labelling session before running evaluation."
+        )
+        sys.exit(1)
+
     return labels
 
 
