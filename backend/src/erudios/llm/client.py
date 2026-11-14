@@ -148,10 +148,20 @@ class OpenAIClient:
         }
 
         backoff = 5.0
+        max_wait = float(os.getenv("LLM_RETRY_MAX_WAIT", "60.0"))
         for attempt in range(4):  # up to 3 retries (attempts 0-3)
             response = self._http.post(self._endpoint, headers=self._headers, json=payload)
             if response.status_code in (429, 503) and attempt < 3:
-                wait = backoff * (2**attempt)
+                retry_after_hdr = response.headers.get("Retry-After")
+                if retry_after_hdr:
+                    try:
+                        wait = float(retry_after_hdr)
+                    except ValueError:
+                        wait = backoff * (2**attempt)
+                else:
+                    wait = backoff * (2**attempt)
+
+                wait = min(max(wait, 1.0), max_wait)
                 logger.warning(
                     "HTTP %s from LLM API (attempt %d/4); retrying in %.0fs",
                     response.status_code,

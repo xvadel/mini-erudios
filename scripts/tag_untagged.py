@@ -2,9 +2,10 @@
 scripts/tag_untagged.py
 
 Tags all untagged documents in the corpus using the M2 topic classifier.
+Writes SYSTEM tags to data/labels/topics.jsonl (provenance: mixed, not gold).
 Resumable: reads existing labels from data/labels/topics.jsonl and skips already-tagged docs.
-Never modifies or re-tags existing labels (protects human hand labels).
-Handles provider rate limits with exponential backoff.
+Never modifies or re-tags existing labels.
+Handles provider rate limits with exponential backoff and Retry-After honouring.
 Flushes after every tagged document so progress is never lost.
 Updates data/corpus/*.jsonl in-place with the tagged topics.
 """
@@ -112,7 +113,7 @@ def main() -> None:
         return
 
     client = make_client()
-    request_delay = float(os.getenv("TAGGING_REQUEST_DELAY", "2.0"))
+    request_delay = float(os.getenv("TAGGING_REQUEST_DELAY", "4.0"))
 
     # Open labels file in append mode with autoflush
     with LABELS_PATH.open("a", encoding="utf-8") as out_f:
@@ -128,8 +129,23 @@ def main() -> None:
                     topics = tag(doc, client, prompt_version="v1")
                     break
                 except Exception as exc:
-                    wait_time = backoff * (2**attempt)
-                    print(f"  [Attempt {attempt + 1}/5 failed for doc {doc.id[:8]}: {exc}. Backing off {wait_time:.1f}s...]")
+                    # Honour Retry-After if attached to HTTP response or exception
+                    retry_after = getattr(exc, "retry_after", None)
+                    if retry_after is None and hasattr(exc, "response"):
+                        resp = getattr(exc, "response")
+                        val = resp.headers.get("Retry-After") if resp and hasattr(resp, "headers") else None
+                        if val:
+                            try:
+                                retry_after = float(val)
+                            except ValueError:
+                                pass
+
+                    if retry_after is not None:
+                        wait_time = min(max(float(retry_after), 1.0), 60.0)
+                        print(f"  [Attempt {attempt + 1}/5 rate-limited: Retry-After specified {wait_time:.1f}s]")
+                    else:
+                        wait_time = min(backoff * (2**attempt), 60.0)
+                        print(f"  [Attempt {attempt + 1}/5 failed for doc {doc.id[:8]}: {exc}. Backing off {wait_time:.1f}s...]")
                     time.sleep(wait_time)
 
             # Record label
