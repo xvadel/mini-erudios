@@ -293,6 +293,82 @@ class FallbackClient:
 
 
 # ---------------------------------------------------------------------------
+# Round-robin client (multiple API keys)
+# ---------------------------------------------------------------------------
+
+
+class RoundRobinClient:
+    """
+    Rotates LLM calls across multiple ``OpenAIClient`` instances in
+    round-robin order.
+
+    Useful when several API keys share the same endpoint and rate-limit
+    budget is per-key: distributing calls across N keys multiplies the
+    effective request quota by N.
+
+    ``usage`` aggregates token counts and cost across all underlying clients.
+    """
+
+    def __init__(self, clients: list[OpenAIClient]) -> None:
+        if not clients:
+            raise ValueError("RoundRobinClient requires at least one client.")
+        self._clients = clients
+        self._index = 0
+
+    def complete(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        temperature: float = 0.0,
+        max_tokens: int = 512,
+    ) -> str:
+        """Send *messages* to the next client in rotation and return the reply.
+
+        On any exception from a client (e.g. 429 rate-limit after its own
+        retry budget is exhausted), the call is immediately retried on the
+        next client in the ring.  Only when every client has failed does this
+        method re-raise the last exception.
+        """
+        n = len(self._clients)
+        start = self._index % n
+        last_exc: Exception | None = None
+        for attempt in range(n):
+            idx = (start + attempt) % n
+            try:
+                result = self._clients[idx].complete(
+                    messages, temperature=temperature, max_tokens=max_tokens
+                )
+                # Advance index so the *next* call begins one slot later
+                self._index = (idx + 1) % n
+                return result
+            except Exception as exc:
+                logger.warning(
+                    "RoundRobinClient: client[%d] failed (%s), trying next key.",
+                    idx,
+                    exc,
+                )
+                last_exc = exc
+        # All clients exhausted
+        raise RuntimeError(
+            f"All {n} LLM clients failed. Last error: {last_exc}"
+        ) from last_exc
+
+    def token_count(self, text: str) -> int:
+        """Delegate to the first client."""
+        return self._clients[0].token_count(text)
+
+    @property
+    def usage(self) -> Usage:
+        """Aggregate usage across all underlying clients."""
+        combined = Usage()
+        for c in self._clients:
+            combined.input_tokens += c.usage.input_tokens
+            combined.output_tokens += c.usage.output_tokens
+            combined.estimated_cost_usd += c.usage.estimated_cost_usd
+        return combined
+
+
+# ---------------------------------------------------------------------------
 # Convenience factory
 # ---------------------------------------------------------------------------
 
@@ -301,19 +377,61 @@ def make_client() -> LLMClient:
     """
     Build the appropriate client from environment variables.
 
-    Primary:  LLM_API_KEY  + LLM_BASE_URL  + LLM_MODEL
-    Fallback: LLM_FALLBACK_API_KEY + LLM_FALLBACK_BASE_URL + LLM_FALLBACK_MODEL
-              (only created when LLM_FALLBACK_API_KEY is set)
+    Round-robin primary (LLM_API_KEY, LLM_API_KEY_2, …):
+        When LLM_API_KEY_2 (and optionally LLM_API_KEY_3, _4, …) are set,
+        all primary keys share the same LLM_BASE_URL / LLM_MODEL and are
+        wrapped in a RoundRobinClient so each call uses the next key in
+        rotation — effectively multiplying the per-key rate-limit quota.
 
-    Returns a FallbackClient when both are configured, else just an OpenAIClient.
+    Fallback (LLM_FALLBACK_API_KEY + LLM_FALLBACK_BASE_URL + LLM_FALLBACK_MODEL):
+        When configured, any exception from the primary/round-robin client
+        is transparently retried on the fallback via FallbackClient.
     """
-    primary = OpenAIClient()
+    base_url = os.getenv("LLM_BASE_URL", "https://api.openai.com")
+    model = os.getenv("LLM_MODEL", "gpt-4o-mini")
+
+    # Collect all primary keys: LLM_API_KEY, LLM_API_KEY_2, LLM_API_KEY_3, …
+    primary_keys: list[str] = []
+    key1 = os.getenv("LLM_API_KEY", "")
+    if key1:
+        primary_keys.append(key1)
+    n = 2
+    while True:
+        k = os.getenv(f"LLM_API_KEY_{n}", "")
+        if not k:
+            break
+        primary_keys.append(k)
+        n += 1
+
+    if not primary_keys:
+        raise RuntimeError("LLM_API_KEY is not set.")
+
+    if len(primary_keys) == 1:
+        primary: LLMClient = OpenAIClient()
+    else:
+        # Build one OpenAIClient per key, all pointing at the same endpoint/model
+        orig_key = os.environ.get("LLM_API_KEY")
+        clients: list[OpenAIClient] = []
+        try:
+            for k in primary_keys:
+                os.environ["LLM_API_KEY"] = k
+                clients.append(OpenAIClient())
+        finally:
+            if orig_key is not None:
+                os.environ["LLM_API_KEY"] = orig_key
+        primary = RoundRobinClient(clients)
+        logger.info(
+            "LLM: round-robin across %d keys @ %s model=%s",
+            len(primary_keys),
+            base_url,
+            model,
+        )
 
     fallback_key = os.getenv("LLM_FALLBACK_API_KEY", "")
     if not fallback_key:
         return primary
 
-    # Temporarily swap env vars so OpenAIClient picks up fallback config
+    # Build fallback client
     orig_key = os.environ.get("LLM_API_KEY")
     orig_url = os.environ.get("LLM_BASE_URL")
     orig_model = os.environ.get("LLM_MODEL")
@@ -326,7 +444,6 @@ def make_client() -> LLMClient:
         os.environ["LLM_MODEL"] = fallback_model
         fallback = OpenAIClient()
     finally:
-        # Restore original values
         if orig_key is not None:
             os.environ["LLM_API_KEY"] = orig_key
         if orig_url is not None:
@@ -338,11 +455,4 @@ def make_client() -> LLMClient:
         elif "LLM_MODEL" in os.environ:
             del os.environ["LLM_MODEL"]
 
-    logger.info(
-        "LLM: primary=%s @ %s | fallback=%s @ %s",
-        primary._model,
-        primary._endpoint,
-        fallback._model,
-        fallback._endpoint,
-    )
     return FallbackClient(primary, fallback)

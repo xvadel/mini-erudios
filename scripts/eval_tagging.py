@@ -52,6 +52,7 @@ load_dotenv()
 LABELS_PATH = PROJECT_ROOT / "data" / "labels" / "gold_topics.jsonl"
 CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 REPORTS_DIR = PROJECT_ROOT / "reports"
+CACHE_PATH = PROJECT_ROOT / "data" / "labels" / ".eval_cache.json"
 
 GOLD_REQUIRED_COUNT = 40  # expected number of gold labels
 
@@ -191,22 +192,30 @@ def _run_eval(
     corpus: dict[str, Any],
     labels: dict[str, list[str]],
     client: Any,
+    *,
+    cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Run tagging for all labelled docs with *prompt_version*.
+
+    When *cache* is provided (a dict keyed by version → {doc_id: topics}),
+    already-computed results are reused and new results are saved after every
+    doc so the run is fully resumable.
 
     Returns a dict with evaluation metrics.
     """
     from erudios.corpus.schema import Document  # noqa: PLC0415
     from erudios.corpus.tagging import tag  # noqa: PLC0415
 
+    version_cache: dict[str, list[str]] = {}
+    if cache is not None:
+        version_cache = cache.setdefault(prompt_version, {})
+
     predictions: dict[str, list[str]] = {}
     schema_valid = 0
     total = 0
     latencies_ms: list[float] = []
 
-    # Gemini free tier: ~15 RPM → 4 s between requests to stay safely within limit.
-    # Set EVAL_REQUEST_DELAY env var to override (e.g. "0" when using a paid key).
     request_delay = float(os.getenv("EVAL_REQUEST_DELAY", "4.0"))
 
     for idx, (doc_id, true_topics) in enumerate(labels.items()):  # noqa: B007
@@ -214,6 +223,16 @@ def _run_eval(
         if raw is None:
             continue
         doc = Document.model_validate(raw)
+
+        # --- cache hit: skip LLM call ---
+        if doc_id in version_cache:
+            topics = version_cache[doc_id]
+            predictions[doc_id] = topics
+            total += 1
+            if topics is not None:
+                schema_valid += 1
+            print(f"  [{total}/{len(labels)}] {doc.title[:60]!r} → {topics}  [cached]")
+            continue
 
         if idx > 0 and request_delay > 0:
             time.sleep(request_delay)
@@ -225,9 +244,17 @@ def _run_eval(
         predictions[doc_id] = topics
         latencies_ms.append(elapsed_ms)
         total += 1
-        if topics is not None:  # tag() never returns None, but guard anyway
+        if topics is not None:
             schema_valid += 1
         print(f"  [{total}/{len(labels)}] {doc.title[:60]!r} → {topics}")
+
+        # persist to cache so reruns skip this doc
+        if cache is not None:
+            version_cache[doc_id] = topics
+            try:
+                CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+            except Exception:
+                pass
 
     micro_f1 = _micro_f1(predictions, labels)
     schema_valid_rate = schema_valid / total if total else 0.0
@@ -309,11 +336,22 @@ def main() -> None:
 
     print(f"[eval_tagging] Loaded {len(corpus)} corpus docs, {len(labels)} labelled docs.")
 
+    # Load disk cache (resumable across interrupted runs)
+    cache: dict[str, Any] = {}
+    if CACHE_PATH.exists():
+        try:
+            cache = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+            cached_total = sum(len(v) for v in cache.values())
+            if cached_total:
+                print(f"[eval_tagging] Resuming from cache ({cached_total} results already saved).")
+        except Exception:
+            cache = {}
+
     results: list[dict[str, Any]] = []
     for version in ("v1", "v2"):
         print(f"\n[eval_tagging] Running prompt {version}…")
         client = make_client()
-        row = _run_eval(version, corpus, labels, client)
+        row = _run_eval(version, corpus, labels, client, cache=cache)
         if isinstance(client, FallbackClient):
             row["fallback_count"] = client.fallback_count
         results.append(row)
