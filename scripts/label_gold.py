@@ -24,7 +24,8 @@ Behaviour
   or any existing label.
 - Lists the 25 taxonomy topics numbered 1-25.
 - Accepts: space- or comma-separated numbers (1-4 topics), or:
-    s / skip   — skip this doc (not saved, will be offered again next run)
+    n / none   — none of the taxonomy topics (saves empty list)
+    s / skip   — skip this doc (not saved, offered again at end of session)
     b / back   — go back one doc (re-labels the previous doc)
     q / quit   — save progress and exit
 - Saves after every accepted label.
@@ -175,12 +176,15 @@ def _parse_input(raw: str, num_topics: int) -> tuple[str, list[int]] | tuple[str
     """
     Returns (action, indices) where action is one of:
       'label'  -> indices is a list of 1-based ints
+      'none'   -> indices is []
       'skip'   -> indices is None
       'back'   -> indices is None
       'quit'   -> indices is None
       'error'  -> indices is None  (bad input, re-prompt)
     """
     raw = raw.strip().lower()
+    if raw in ("n", "none"):
+        return "none", []
     if raw in ("s", "skip"):
         return "skip", None
     if raw in ("b", "back"):
@@ -195,7 +199,7 @@ def _parse_input(raw: str, num_topics: int) -> tuple[str, list[int]] | tuple[str
         try:
             n = int(tok)
         except ValueError:
-            print(f"  '{tok}' is not a number. Enter numbers, 's', 'b', or 'q'.")
+            print(f"  '{tok}' is not a number. Enter numbers, 'n', 's', 'b', or 'q'.")
             return "error", None
         if not (1 <= n <= num_topics):
             print(f"  {n} is out of range (1-{num_topics}).")
@@ -262,7 +266,7 @@ def main() -> None:
     print(f"Sample size : {total}")
     print(f"Already done: {done_count}")
     print(f"To label    : {len(remaining)}")
-    print("\nCommands: numbers (1-4 topics)  |  s=skip  |  b=back  |  q=quit")
+    print("\nCommands: numbers (1-4 topics)  |  n=none  |  s=skip  |  b=back  |  q=quit")
 
     if not remaining:
         print("\nAll docs in the sample have been labelled! Nothing to do.")
@@ -270,15 +274,27 @@ def main() -> None:
 
     _print_taxonomy(taxonomy)
 
-    # Cursor over `remaining`
     cursor = 0
+    skipped_session: list[tuple[str, dict]] = []
     # We may need to go back, so keep a history of completed labels for the session
     # history: list of (doc_id, topics) so we can re-do the previous one
     session_history: list[tuple[str, list[str]]] = []
 
-    while cursor < len(remaining):
+    while True:
+        if cursor >= len(remaining):
+            current_labelled = _load_already_labelled()
+            unlabelled_skipped = [item for item in skipped_session if item[0] not in current_labelled]
+            if unlabelled_skipped:
+                print(f"\nRe-offering {len(unlabelled_skipped)} skipped document(s)...")
+                remaining = unlabelled_skipped
+                skipped_session = []
+                cursor = 0
+                continue
+            break
+
         doc_id, doc = remaining[cursor]
-        _print_doc(doc, done_count + cursor + 1, total)
+        current_labelled = _load_already_labelled()
+        _print_doc(doc, len(current_labelled) + 1, total)
 
         while True:
             try:
@@ -297,7 +313,9 @@ def main() -> None:
                 return
 
             if action == "skip":
-                print("  Skipped.")
+                print("  Skipped (will be offered again at end of session).")
+                if (doc_id, doc) not in skipped_session:
+                    skipped_session.append((doc_id, doc))
                 cursor += 1
                 break
 
@@ -310,6 +328,14 @@ def main() -> None:
                 print("  Going back to previous doc.")
                 break
 
+            if action == "none":
+                chosen_topics: list[str] = []
+                print("  Saved: [] (none)")
+                _write_label(doc_id, chosen_topics)
+                session_history.append((doc_id, chosen_topics))
+                cursor += 1
+                break
+
             # action == "label"
             assert indices is not None
             chosen_topics = [taxonomy[i - 1]["slug"] for i in indices]
@@ -319,9 +345,8 @@ def main() -> None:
             cursor += 1
             break
 
-    if cursor >= len(remaining):
-        total_now = len(_load_already_labelled())
-        print(f"\nAll remaining docs labelled! Total in gold_topics.jsonl: {total_now}")
+    total_now = len(_load_already_labelled())
+    print(f"\nAll remaining docs labelled! Total in gold_topics.jsonl: {total_now}")
 
 
 if __name__ == "__main__":

@@ -6,16 +6,25 @@ Evaluation script for LLM topic tagging (M2).
 Usage:
     uv run python scripts/eval_tagging.py
 
-Reads:  data/labels/topics.jsonl  (each line: {"id": "...", "topics": [...]})
-        data/corpus/*.jsonl        (tagged corpus)
+Reads:  data/labels/gold_topics.jsonl  (40 human labels: {"id": "...", "topics": [...]})
+        data/corpus/*.jsonl            (corpus docs)
 
 Outputs:
     - Comparison table printed to stdout: prompt_version | micro_F1 | schema_valid_rate
-      | avg_latency_ms | total_cost_usd
+      | avg_latency_ms | total_cost_usd | n_docs | empty_gold | tagged_anyway
     - reports/tagging_eval.md
 
-If data/labels/topics.jsonl does not exist, prints a helpful message and exits with code 0
-(labels are human-provided and not yet available at M2 hand-off time).
+Rules & Metric Definition:
+    - The 40-label requirement counts every labelled document in gold_topics.jsonl,
+      including documents with an empty topics list (topics: []).
+    - Metric treatment of empty gold sets:
+      * An empty prediction (pred: []) on an empty gold doc (gold: []) is a correct
+        rejection / correct "none" (0 TP, 0 FP, 0 FN).
+      * Any predicted topic on an empty gold doc is a false positive (FP += len(pred)).
+      * An empty prediction on a non-empty gold doc is a false negative (FN += len(gold)).
+    - The evaluation reports separately:
+      * empty_gold: number of gold docs with no topic (gold: []).
+      * tagged_anyway: number of such empty-gold docs that the tagger tagged anyway (pred non-empty).
 
 Rule: no "improved" claim without numbers — the script enforces this by showing both rows.
 """
@@ -58,6 +67,11 @@ def _micro_f1(
 ) -> float:
     """
     Compute micro-averaged F1 over multi-label topic predictions.
+
+    Empty gold set treatment:
+      - An empty prediction on an empty gold doc is a correct "none" (0 TP, 0 FP, 0 FN).
+      - Any predicted topic on an empty gold doc is counted as a false positive (FP).
+      - An empty prediction on a non-empty gold doc is counted as false negatives (FN).
 
     Args:
         predictions: {doc_id: predicted_topics}
@@ -125,6 +139,8 @@ def _load_labels() -> dict[str, list[str]]:
     """Load gold ground-truth labels from gold_topics.jsonl.
 
     Only reads data/labels/gold_topics.jsonl — never topics.jsonl.
+    The 40-label requirement counts every labelled document, including those
+    with an empty topics list (topics: []).
     Raises SystemExit with a clear message if the file is missing or does not
     contain exactly GOLD_REQUIRED_COUNT entries.
     """
@@ -142,12 +158,12 @@ def _load_labels() -> dict[str, list[str]]:
     for line in LABELS_PATH.read_text(encoding="utf-8").splitlines():
         if line.strip():
             entry = json.loads(line)
-            labels[entry["id"]] = entry["topics"]
+            labels[entry["id"]] = entry.get("topics", [])
 
     if len(labels) != GOLD_REQUIRED_COUNT:
         print(
             f"[eval_tagging] Expected exactly {GOLD_REQUIRED_COUNT} gold labels in "
-            f"{LABELS_PATH}, found {len(labels)}.\n"
+            f"{LABELS_PATH}, found {len(labels)} (including empty topic lists).\n"
             "Complete the labelling session before running evaluation."
         )
         sys.exit(1)
@@ -217,6 +233,13 @@ def _run_eval(
     schema_valid_rate = schema_valid / total if total else 0.0
     avg_latency_ms = sum(latencies_ms) / len(latencies_ms) if latencies_ms else 0.0
 
+    # Separate metrics for empty gold docs
+    empty_gold_doc_ids = [doc_id for doc_id, true_topics in labels.items() if not true_topics]
+    empty_gold_count = len(empty_gold_doc_ids)
+    empty_gold_tagged_anyway = sum(
+        1 for doc_id in empty_gold_doc_ids if len(predictions.get(doc_id, [])) > 0
+    )
+
     # Cost (only available from OpenAIClient)
     total_cost_usd = 0.0
     if hasattr(client, "usage"):
@@ -229,14 +252,19 @@ def _run_eval(
         "avg_latency_ms": avg_latency_ms,
         "total_cost_usd": total_cost_usd,
         "n_docs": total,
+        "empty_gold_count": empty_gold_count,
+        "empty_gold_tagged_anyway": empty_gold_tagged_anyway,
         "predictions": predictions,
     }
 
 
 def _fmt_table(rows: list[dict[str, Any]]) -> str:
     """Format evaluation results as a markdown table."""
-    header = "| prompt_version | micro_F1 | schema_valid_rate | avg_latency_ms | total_cost_usd | n_docs |"
-    sep = "|---|---|---|---|---|---|"
+    header = (
+        "| prompt_version | micro_F1 | schema_valid_rate | avg_latency_ms "
+        "| total_cost_usd | n_docs | empty_gold | tagged_anyway |"
+    )
+    sep = "|---|---|---|---|---|---|---|---|"
     lines = [header, sep]
     for r in rows:
         lines.append(
@@ -245,7 +273,9 @@ def _fmt_table(rows: list[dict[str, Any]]) -> str:
             f"| {r['schema_valid_rate']:.4f} "
             f"| {r['avg_latency_ms']:.1f} "
             f"| {r['total_cost_usd']:.6f} "
-            f"| {r['n_docs']} |"
+            f"| {r['n_docs']} "
+            f"| {r.get('empty_gold_count', 0)} "
+            f"| {r.get('empty_gold_tagged_anyway', 0)} |"
         )
     return "\n".join(lines)
 
@@ -287,8 +317,11 @@ def main() -> None:
         if isinstance(client, FallbackClient):
             row["fallback_count"] = client.fallback_count
         results.append(row)
-        print(f"  micro_F1={row['micro_f1']:.4f}  schema_valid={row['schema_valid_rate']:.4f}"
-              f"  avg_latency={row['avg_latency_ms']:.0f}ms  cost=${row['total_cost_usd']:.4f}")
+        print(
+            f"  micro_F1={row['micro_f1']:.4f}  schema_valid={row['schema_valid_rate']:.4f}"
+            f"  avg_latency={row['avg_latency_ms']:.0f}ms  cost=${row['total_cost_usd']:.4f}"
+            f"  empty_gold={row['empty_gold_count']}  tagged_anyway={row['empty_gold_tagged_anyway']}"
+        )
 
     # Print comparison table
     table = _fmt_table(results)
@@ -327,9 +360,12 @@ def main() -> None:
     # Save report
     REPORTS_DIR.mkdir(exist_ok=True)
     report_path = REPORTS_DIR / "tagging_eval.md"
+    empty_gold_total = results[0].get("empty_gold_count", 0) if results else 0
+    empty_gold_tagged = results[0].get("empty_gold_tagged_anyway", 0) if results else 0
     report_lines = [
         "# Tagging Evaluation Report\n",
         f"Labelled docs: {len(labels)} | Corpus docs: {len(corpus)}\n",
+        f"Empty gold docs: {empty_gold_total} | Tagged anyway: {empty_gold_tagged}\n",
         "## Prompt Comparison\n",
         table,
         "\n## Per-topic Metrics\n",
