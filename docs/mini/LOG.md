@@ -227,3 +227,113 @@ Implemented the complete Content-Based recommendation core, wired it into the we
 - `scripts/check_traceability.py` passes.
 
 
+
+---
+
+## S0 — Freeze Data
+
+**Date:** 2026-11-14
+**Branch:** main
+
+## What was done
+
+1. **TF-IDF index refitted** from the 55-doc corpus and fingerprinted:
+   - Script: `scripts/freeze_tfidf.py` → `data/tfidf_index.meta.json`
+   - Version: 0 (first freeze), vocab 214 tokens, matrix 55×214
+   - Fingerprint SHA-256: `0e7a9e31c5bbee8a41a4b247f0be3f22a10b14f8fa726b97ec224d29b2b116ae`
+
+2. **`docs/mini/shared/data.md` updated** with full corpus stats:
+   - 55 docs across 11 sources (5 per source), 3 types (article/docs/repo)
+   - Avg system tags/doc: **2.58** vs gold **1.25** — tagger over-tags by ~2×
+   - Vocabulary: 214 TF-IDF terms after regex tokenisation
+
+3. **Bots regenerated** (SEED=42, 40 bots × 21 days) on fresh DB:
+   - Script: `uv run python scripts/run_simulation.py`
+   - Total events: **41,602**
+   - Canonical hash: `754aeb3094c5c3eefb116c0aa09425610c5d04d789c74bc29c70eb001281766f`
+   - `data/simulated/README.md` updated with S0 per-archetype counts
+
+4. **`data/tfidf_index.meta.json`** committed as the frozen index fingerprint record
+
+## Tagger Analysis (recorded per S0 spec)
+
+- **Over-tagging:** System tagger assigns **2.58 topics/doc** on average across the 55-doc corpus. Human gold labels for the 40-doc sample average **1.25 topics/doc**. Ratio ≈ 2.06×. The tagger has high recall but low precision at the topic level.
+- **v1 vs v2 F1 difference not significant:** Bootstrap CI over the 40 gold-labelled docs spans 0 — neither prompt version is statistically better than the other.
+- **Gold label corrections:** The human labeller made manual corrections during the gold-labelling session (e.g. removing spurious `llm` tags on FastAPI/Python tutorial docs). These corrections are frozen in `data/labels/gold_topics.jsonl` and **must not be re-generated**.
+- **Decision:** Tag data frozen. No new tagging runs. All downstream evaluation uses the current `data/labels/topics.jsonl` and `gold_topics.jsonl` as-is.
+
+## Bot Regeneration (S0 vs M5)
+
+The S0 run yields 41,602 events vs M5's 20,063. Reason: M5 ran on a DB that already had interaction history (seen-doc exclusion reduced candidate pools); S0 starts from a clean DB. Both runs use SEED=42 and the same 55-doc corpus. The M5 run is archived in `data/simulated/m4_recency/` for reference.
+
+## Result
+
+- 118 tests pass (1 skipped), `ruff check .` clean, `check_traceability.py` passes.
+- Data frozen: `data/tfidf_index.meta.json`, `data/simulated/README.md`, `docs/mini/shared/data.md`
+
+## Decision
+
+Tag data is frozen as-is. The 2× over-tagging is a known limitation documented in the report.
+
+## What I would do differently
+
+Add `freeze_tfidf.py` earlier (at M5) to produce a persistent fingerprint on each run rather than only at S0.
+
+---
+
+## S1 — Explanations + My Interests
+
+**Date:** 2026-11-14
+**Branch:** main
+
+## What was done
+
+1. **`recsys/explain.py` implemented**:
+   - `explain(user_id, doc_id, *, now, shelf) -> dict`: produces structured explanation dict with:
+     - `similar_read_docs`: top 2 interacted docs (read, save, rate 4-5) ranked by cosine similarity to `doc_id`. Strict constraint: references **only** documents the user actually interacted with.
+     - `shared_terms`: top 5 TF-IDF terms shared between the candidate document vector and user profile vector (weighted by $P[t] \times v_d[t]$).
+     - `source`: document publisher/source.
+     - `shelf`: logical feed shelf (`for_you` vs `recent`).
+     - `text`: deterministic English template rendered summary via `render_explanation()`.
+   - Deterministic tie-breaking on both doc ids and term strings.
+
+2. **Muted topics & Scrutable Profile**:
+   - SQLite table `muted_topics` added to `db/schema.sql` and methods `mute_topic`, `unmute_topic`, `get_muted_topics` added to `db/repo.py`.
+   - Recommender filtering in `cb.py` (`recommend_cb`) and `interface.py` (`RecencyBaseline`):
+     - Events on docs whose tags are all muted are skipped by the profile calculation.
+     - Candidate documents whose tags are all muted are excluded from recommendations.
+   - Onboarding prior $q_0$ discards muted topics.
+
+3. **Web UI**:
+   - Feed cards in `feed.html` now feature a "Why this?" toggle button and collapsible rationale popover displaying similar items, shared profile terms, and English rationale.
+   - `GET /api/explain/{doc_id}` added for programmatic explanation inspection.
+   - `/interests` page updated with:
+     - Table of all selected and inferred topics with activity weights and Mute/Unmute buttons.
+     - Prominent list of currently muted topics with one-click unmute.
+     - Top inferred TF-IDF profile terms.
+     - `POST /interests/mute` and `POST /interests/unmute` routes protected with CSRF verification.
+
+4. **Burke Switching Hybrid Documented**:
+   - In `docs/mini/irs/README.md`, documented the feed policy as a Burke switching hybrid: recency baseline when interaction count < 3, switching to content-based filtering (Rocchio + decay) when interactions $\ge 3$.
+
+5. **Tests (`backend/tests/recsys/test_explain.py`)**:
+   - `test_explain_references_only_interacted_docs`: asserts strictly that only user's own interacted docs appear in `similar_read_docs`.
+   - `test_explain_shared_terms_and_template`: verifies top 5 shared term extraction and deterministic English rendering.
+   - `test_muting_changes_next_feed_and_skips_profile_events`: confirms that muting suppresses all-muted docs and ignores them in profile calculations.
+   - `test_user_leakage_isolation`: verifies muting and interactions never leak between users.
+   - `test_hybrid_boundary_2_vs_3_interactions`: confirms recency at 0, 1, 2 interactions and switch to for_you at 3 interactions.
+   - `test_web_routes_why_this_and_mute`: end-to-end verification of `/feed` Why this popover, `/api/explain`, and `/interests` mute/unmute form submissions.
+
+## Result
+
+- 124 passed tests, 1 skipped.
+- `ruff check .` clean.
+- `scripts/check_traceability.py` passes (both matrices green).
+
+## Decision
+
+Muting operates at two complementary levels: (1) candidate filtering (preventing recommendation of any item where all tags are muted) and (2) profile centroid calculation (ignoring events on all-muted items so unwanted topic vectors do not pull the Rocchio centroid).
+
+## What I would do differently
+
+Add unit critique buttons directly in the explanation popover (e.g. "Less like this topic") to provide a shortcut to muting directly from the feed.

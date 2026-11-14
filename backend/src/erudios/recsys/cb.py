@@ -610,6 +610,23 @@ def recommend_cb(
     raw_events = repo.get_user_events(user_id, limit=5000)
     events: list[dict[str, Any]] = [dict(row) for row in raw_events]
 
+    # Muted topics: events on docs whose tags are all muted are skipped by the profile
+    muted_topics = repo.get_muted_topics(user_id) if hasattr(repo, "get_muted_topics") else set()
+    profile_events = events
+    if muted_topics:
+        filtered_events = []
+        for ev in events:
+            doc_row = repo.get_doc(ev.get("doc_id", ""))
+            if doc_row and doc_row["topics"]:
+                try:
+                    dt = json.loads(doc_row["topics"]) if isinstance(doc_row["topics"], str) else doc_row["topics"]
+                    if dt and set(dt).issubset(muted_topics):
+                        continue
+                except Exception:
+                    pass
+            filtered_events.append(ev)
+        profile_events = filtered_events
+
     # Build doc_vectors mapping from the global index
     doc_vectors: dict[str, np.ndarray] = {
         doc_id: index.doc_matrix[i]
@@ -618,7 +635,7 @@ def recommend_cb(
 
     # Derive onboarding anchor q0 from user onboarding topics if present
     onboarding_rows = repo.get_interests(user_id)
-    user_topics = {row["topic"] for row in onboarding_rows}
+    user_topics = ({row["topic"] for row in onboarding_rows}) - muted_topics
     old_profile: np.ndarray | None = None
     if user_topics and len(index.doc_ids) > 0:
         matching_indices = []
@@ -639,13 +656,13 @@ def recommend_cb(
 
     # Compute user profile
     if now is None:
-        if events:
+        if profile_events:
             # Deterministic time reference: use latest interaction timestamp if available
-            latest_str = max((str(ev.get("ts", "")) for ev in events if ev.get("ts")), default="")
+            latest_str = max((str(ev.get("ts", "")) for ev in profile_events if ev.get("ts")), default="")
             now = _parse_iso_ts(latest_str) if latest_str else datetime.now(UTC)
         else:
             now = datetime.now(UTC)
-    profile = user_profile(events, doc_vectors, now=now, old_profile=old_profile)
+    profile = user_profile(profile_events, doc_vectors, now=now, old_profile=old_profile)
 
     if np.linalg.norm(profile) < 1e-12:
         return []
@@ -664,6 +681,22 @@ def recommend_cb(
     candidate_ids = [
         doc_id for doc_id in index.doc_ids if doc_id not in seen
     ]
+
+    # Exclude candidates whose topic tags are all muted
+    if muted_topics:
+        unmuted_candidate_ids = []
+        for did in candidate_ids:
+            row = repo.get_doc(did)
+            if row and row["topics"]:
+                try:
+                    dt = json.loads(row["topics"]) if isinstance(row["topics"], str) else row["topics"]
+                    if dt and set(dt).issubset(muted_topics):
+                        continue
+                except Exception:
+                    pass
+            unmuted_candidate_ids.append(did)
+        candidate_ids = unmuted_candidate_ids
+
     if not candidate_ids:
         return []
 

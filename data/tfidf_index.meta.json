@@ -1,0 +1,11 @@
+{
+  "frozen_at": "2026-11-14T15:21:02.713563+00:00",
+  "version": 0,
+  "n_docs": 55,
+  "vocab_size": 214,
+  "matrix_shape": [
+    55,
+    214
+  ],
+  "fingerprint_sha256": "0e7a9e31c5bbee8a41a4b247f0be3f22a10b14f8fa726b97ec224d29b2b116ae"
+}

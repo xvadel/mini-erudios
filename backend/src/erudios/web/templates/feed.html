@@ -3,12 +3,13 @@
 {% block content %}
 <h1>Your Feed</h1>
 {% for doc in docs %}
-<div class="card">
-  <div class="meta">
+<div class="card" id="card-{{ doc.id }}">
+  <div class="meta" style="display:flex;align-items:center;flex-wrap:wrap;gap:.3rem">
     <span class="shelf-label">{{ doc.shelf }}</span>
-    &nbsp;·&nbsp;{{ doc.source }}
-    {% if doc.published_at %}&nbsp;·&nbsp;{{ doc.published_at[:10] }}{% endif %}
-    &nbsp;·&nbsp;{{ doc.word_count }} words
+    <span>&nbsp;·&nbsp;{{ doc.source }}</span>
+    {% if doc.published_at %}<span>&nbsp;·&nbsp;{{ doc.published_at[:10] }}</span>{% endif %}
+    <span>&nbsp;·&nbsp;{{ doc.word_count }} words</span>
+    <button type="button" class="btn btn-secondary why-btn" onclick="toggleWhy('why-{{ doc.id }}')" style="font-size:.7rem;padding:.15rem .5rem;margin-left:auto;border-radius:12px;cursor:pointer">Why this?</button>
   </div>
   <h2><a href="/doc/{{ doc.id }}" style="color:#1d4ed8;text-decoration:none">{{ doc.title or "(Untitled)" }}</a></h2>
   {% if doc.topics %}
@@ -16,9 +17,44 @@
     {% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}
   </div>
   {% endif %}
+  <div id="why-{{ doc.id }}" class="why-popover" style="display:none;margin-top:.75rem;padding:.75rem 1rem;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;font-size:.85rem;color:#1e293b">
+    <div style="font-weight:600;margin-bottom:.25rem;color:#0f172a">Recommendation rationale</div>
+    <div class="why-text" style="line-height:1.4">{{ doc.explanation.text if doc.explanation else 'Recommended based on current shelf criteria.' }}</div>
+    {% if doc.explanation and doc.explanation.similar_read_docs %}
+    <div style="margin-top:.5rem;font-size:.8rem;color:#475569">
+      <span style="font-weight:500">Related previous reading:</span>
+      <ul style="margin:.2rem 0 0 1.2rem;padding:0">
+        {% for s in doc.explanation.similar_read_docs %}
+        <li>{{ s.title }} <span style="color:#94a3b8">(cosine: {{ "%.2f"|format(s.similarity) }})</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if doc.explanation and doc.explanation.shared_terms %}
+    <div style="margin-top:.5rem;font-size:.8rem;color:#475569">
+      <span style="font-weight:500">Shared profile terms:</span>
+      <div style="margin-top:.2rem">
+        {% for term in doc.explanation.shared_terms %}
+        <span class="chip" style="background:#e2e8f0;color:#334155;font-size:.7rem">{{ term }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
 </div>
 {% else %}
 <div class="card"><p>No documents yet. <a href="/onboarding">Set your interests</a> or wait for ingestion.</p></div>
 {% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleWhy(id) {
+  var el = document.getElementById(id);
+  if (el) {
+    el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'block' : 'none';
+  }
+}
+</script>
 {% endblock %}
 

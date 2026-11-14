@@ -146,8 +146,16 @@ async def feed(
     csrf = get_or_create_csrf_token(request)
     ts = resolve_ts(request)
     from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
+    from erudios.recsys.explain import explain  # noqa: PLC0415
 
-    docs = recommender.recommend(user["id"], k=20, now=_parse_iso_ts(ts))
+    parsed_now = _parse_iso_ts(ts)
+    docs = recommender.recommend(user["id"], k=20, now=parsed_now)
+
+    # Attach structured explanation to each doc
+    for doc in docs:
+        doc["explanation"] = explain(
+            user["id"], doc["id"], now=parsed_now, shelf=doc.get("shelf")
+        )
 
     # Log impressions
     for rank, doc in enumerate(docs, start=1):
@@ -173,6 +181,21 @@ async def feed(
     )
     set_csrf_cookie(resp, csrf)
     return resp
+
+
+@router.get("/api/explain/{doc_id}", response_class=JSONResponse)
+async def api_explain_doc(
+    doc_id: str,
+    request: Request,
+    user: dict = Depends(require_user),
+) -> JSONResponse:
+    _ensure_corpus_loaded()
+    ts = resolve_ts(request)
+    from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
+    from erudios.recsys.explain import explain  # noqa: PLC0415
+
+    exp = explain(user["id"], doc_id, now=_parse_iso_ts(ts))
+    return JSONResponse(content={"doc_id": doc_id, "explanation": exp})
 
 
 # ---------------------------------------------------------------------------
@@ -342,7 +365,7 @@ async def saved_page(
 
 
 # ---------------------------------------------------------------------------
-# My interests (read-only for now)
+# My interests (scrutable profile + muting)
 # ---------------------------------------------------------------------------
 
 @router.get("/interests", response_class=HTMLResponse)
@@ -350,12 +373,139 @@ async def interests_page(
     request: Request,
     user: dict = Depends(require_user),
 ) -> HTMLResponse:
-    interests = repo.get_interests(user["id"])
-    return templates.TemplateResponse(
+    _ensure_corpus_loaded()
+    csrf = get_or_create_csrf_token(request)
+    ts = resolve_ts(request)
+    import numpy as np  # noqa: PLC0415
+
+    from erudios.recsys.cb import (  # noqa: PLC0415
+        INTERACTION_EVENT_TYPES,
+        _parse_iso_ts,
+        get_global_index,
+        user_profile,
+    )
+
+    onboarding_interests = repo.get_interests(user["id"])
+    muted_topics = repo.get_muted_topics(user["id"])
+
+    # Compute inferred topic activity from user interaction events
+    raw_events = repo.get_user_events(user["id"], limit=5000)
+    topic_scores: dict[str, float] = {}
+    for ev in raw_events:
+        if ev["type"] in INTERACTION_EVENT_TYPES:
+            doc_row = repo.get_doc(ev["doc_id"])
+            if doc_row and doc_row["topics"]:
+                try:
+                    dt = json.loads(doc_row["topics"]) if isinstance(doc_row["topics"], str) else doc_row["topics"]
+                    for t in dt:
+                        topic_scores[t] = topic_scores.get(t, 0.0) + 1.0
+                except Exception:
+                    pass
+
+    # Top profile terms from TF-IDF user profile
+    index = get_global_index()
+    top_terms: list[tuple[str, float]] = []
+    if index is not None and len(index.doc_ids) > 0:
+        doc_vectors = {did: index.doc_matrix[i] for i, did in enumerate(index.doc_ids)}
+        events_list = [dict(r) for r in raw_events]
+        profile_events = []
+        for ev in events_list:
+            d_row = repo.get_doc(ev.get("doc_id", ""))
+            if d_row and d_row["topics"] and muted_topics:
+                try:
+                    dt = json.loads(d_row["topics"]) if isinstance(d_row["topics"], str) else d_row["topics"]
+                    if dt and set(dt).issubset(muted_topics):
+                        continue
+                except Exception:
+                    pass
+            profile_events.append(ev)
+
+        user_topics = {row["topic"] for row in onboarding_interests} - muted_topics
+        old_profile = None
+        if user_topics:
+            matching_indices = []
+            for i, did in enumerate(index.doc_ids):
+                row = repo.get_doc(did)
+                if row and row["topics"]:
+                    try:
+                        dt = json.loads(row["topics"]) if isinstance(row["topics"], str) else row["topics"]
+                        if set(dt) & user_topics:
+                            matching_indices.append(i)
+                    except Exception:
+                        pass
+            if matching_indices:
+                mv = np.mean(index.doc_matrix[matching_indices], axis=0)
+                norm = np.linalg.norm(mv)
+                if norm > 1e-12:
+                    old_profile = mv / norm
+
+        p = user_profile(profile_events, doc_vectors, now=_parse_iso_ts(ts), old_profile=old_profile)
+        if np.linalg.norm(p) > 1e-12:
+            inv_vocab = {col: term for term, col in index.vocabulary.items()}
+            term_pairs = [(inv_vocab[i], float(p[i])) for i in range(len(p)) if p[i] > 1e-6]
+            term_pairs.sort(key=lambda x: (-x[1], x[0]))
+            top_terms = term_pairs[:10]
+
+    # Combine onboarding and inferred topics
+    all_known_topics: set[str] = set()
+    for row in onboarding_interests:
+        all_known_topics.add(row["topic"])
+    for t in topic_scores:
+        all_known_topics.add(t)
+
+    topic_list = []
+    for t in sorted(all_known_topics):
+        is_onboarding = any(row["topic"] == t for row in onboarding_interests)
+        score = topic_scores.get(t, 1.0 if is_onboarding else 0.0)
+        topic_list.append(
+            {
+                "topic": t,
+                "source": "onboarding" if is_onboarding else "inferred",
+                "weight": score,
+                "is_muted": t in muted_topics,
+            }
+        )
+    topic_list.sort(key=lambda x: (-x["weight"], x["topic"]))
+
+    resp = templates.TemplateResponse(
         request=request,
         name="interests.html",
-        context={"user": user, "interests": [dict(r) for r in interests]},
+        context={
+            "user": user,
+            "topics": topic_list,
+            "muted_topics": sorted(muted_topics),
+            "top_terms": top_terms,
+            "csrf_token": csrf,
+        },
     )
+    set_csrf_cookie(resp, csrf)
+    return resp
+
+
+@router.post("/interests/mute")
+async def mute_topic_route(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> Response:
+    form = await request.form()
+    topic = form.get("topic", "").strip()
+    if topic:
+        repo.mute_topic(user["id"], topic)
+    return RedirectResponse(url="/interests", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/interests/unmute")
+async def unmute_topic_route(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> Response:
+    form = await request.form()
+    topic = form.get("topic", "").strip()
+    if topic:
+        repo.unmute_topic(user["id"], topic)
+    return RedirectResponse(url="/interests", status_code=status.HTTP_303_SEE_OTHER)
 
 
 # ---------------------------------------------------------------------------

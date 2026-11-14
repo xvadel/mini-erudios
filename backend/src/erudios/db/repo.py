@@ -335,3 +335,39 @@ def get_user_meta(user_id: int, key: str) -> str | None:
         (user_id, key),
     ).fetchone()
     return row["value"] if row else None
+
+
+# ---------------------------------------------------------------------------
+# Muted topics helpers (scrutable profile silencing)
+# ---------------------------------------------------------------------------
+
+
+def mute_topic(user_id: int, topic: str) -> None:
+    """Mute a topic for a user so related content is suppressed."""
+    get_conn().execute(
+        """
+        INSERT OR IGNORE INTO muted_topics (user_id, topic)
+        VALUES (?, ?)
+        """,
+        (user_id, topic.strip()),
+    )
+    get_conn().commit()
+
+
+def unmute_topic(user_id: int, topic: str) -> None:
+    """Unmute a previously muted topic for a user."""
+    get_conn().execute(
+        "DELETE FROM muted_topics WHERE user_id = ? AND topic = ?",
+        (user_id, topic.strip()),
+    )
+    get_conn().commit()
+
+
+def get_muted_topics(user_id: int) -> set[str]:
+    """Return the set of topic slugs muted by user_id."""
+    rows = get_conn().execute(
+        "SELECT topic FROM muted_topics WHERE user_id = ?",
+        (user_id,),
+    ).fetchall()
+    return {r["topic"] for r in rows}
+

@@ -22,3 +22,5 @@ logs/
 # OS
 .DS_Store
 Thumbs.db
+
+data/labels/.eval_cache.json

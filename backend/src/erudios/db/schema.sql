@@ -94,3 +94,13 @@ CREATE TABLE IF NOT EXISTS interests (
     PRIMARY KEY (user_id, topic)
 );
 
+-- -------------------------------------------------------------------------
+-- Muted topics (scrutable profile silencing)
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS muted_topics (
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic           TEXT    NOT NULL,
+    muted_at        TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (user_id, topic)
+);
+

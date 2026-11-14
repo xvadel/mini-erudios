@@ -53,7 +53,9 @@ class RecencyBaseline:
                 if ev["type"] in INTERACTION_EVENT_TYPES
             }
 
-        fetch_limit = k + len(seen) if exclude_seen else k
+        muted_topics = repo.get_muted_topics(user_id) if hasattr(repo, "get_muted_topics") else set()
+
+        fetch_limit = k + len(seen) + (len(muted_topics) * 5 if muted_topics else 0) if exclude_seen else k
         rows = repo.list_docs(limit=fetch_limit, order_by="published_at DESC")
         result = []
         for row in rows:
@@ -68,6 +70,9 @@ class RecencyBaseline:
                     d["topics"] = json.loads(d["topics"])
                 except (json.JSONDecodeError, TypeError):
                     d["topics"] = []
+            if muted_topics and d.get("topics"):
+                if set(d["topics"]).issubset(muted_topics):
+                    continue
             result.append(d)
             if len(result) >= k:
                 break
