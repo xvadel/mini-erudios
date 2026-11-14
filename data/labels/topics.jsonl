@@ -54,3 +54,157 @@
 {"id": "2812ff85caf0a240e4f7754d9708354f51179199", "title": "GPT-6.1 Terra", "source": "Simon Willison's Weblog", "topics": ["llm", "benchmarks", "open-models"]}
 {"id": "0821e0cfddae297eede11d9f772d3eb62f791a7b", "title": "Research: webframe: evaluated as a scraper and a sandbox", "source": "Simon Willison's Weblog", "topics": ["llm-apps", "security", "ai-engineering"]}
 
+{"id": "ddf42d3cde93f61227b460eacf85a2f96c5555ec", "title": "Predictive Human Preference: From Model Ranking to Model Routing", "source": "Chip Huyen", "topics": ["llm", "rlhf", "evals", "fine-tuning", "benchmarks"]}
+{"id": "a9d56a92413a4f63c7bd3752875cb97bcfad3236", "title": "Generation configurations: temperature, top-k, top-p, and test time compute", "source": "Chip Huyen", "topics": ["llm", "prompting", "nlp"]}
+{"id": "fb98fb26db815186758b6047fb8a3f0983a4edb4", "title": "Multimodality and Large Multimodal Models (LMMs)", "source": "Chip Huyen", "topics": ["llm", "embeddings", "transformers", "fine-tuning", "ai-engineering"]}
+{"id": "d721f7c874fe8c8f5b660944bff59983f0c2fb9b", "title": "Open challenges in LLM research", "source": "Chip Huyen", "topics": ["llm", "rag", "evals", "embeddings", "prompting"]}
+{"id": "47056b6b641157b5e2b0e1cf596d37a47505013e", "title": "Patterns for Building Cybersecurity Evals", "source": "Eugene Yan", "topics": ["security", "evals", "llm-agents", "llm"]}
+{"id": "6e0ba6d6a0d88cf12aaac0c96b3d7a2d32ad1de4", "title": "Using LLMs to secure source code", "source": "Eugene Yan", "topics": ["security", "llm", "llm-agents", "ai-engineering"]}
+{"id": "0fa1ce670dce2e79ab3dc6b321f2312090befe51", "title": "How to Work and Compound with AI", "source": "Eugene Yan", "topics": ["prompting", "ai-engineering", "llm", "rag"]}
+{"id": "81e1666f91a5c7227d662a410c85adf7a965b5dd", "title": "2025 Year in Review", "source": "Eugene Yan", "topics": ["llm", "fine-tuning", "recommender-systems", "llm-apps", "evals"]}
+{"id": "84db3f0e3d24d030da0de2365b12cd0e7dbbe496", "title": "Product Evals in Three Simple Steps", "source": "Eugene Yan", "topics": ["evals", "llm", "prompting", "data-engineering"]}
+{"id": "05f7a979bcb8679dd4dcc02821642b0ef04c845e", "title": "Advice for New Principal Tech ICs (i.e., Notes to Myself)", "source": "Eugene Yan", "topics": ["backend"]}
+{"id": "4f45bd68e33c4437dfd22c00c39aa2cf4f7e7b18", "title": "Training an LLM-RecSys Hybrid for Steerable Recs with Semantic IDs", "source": "Eugene Yan", "topics": ["llm", "fine-tuning", "recommender-systems", "collaborative-filtering", "llm-apps"]}
+{"id": "7a69a66e564903b4062268321b19eee52ac50279", "title": "Evaluating Long-Context Question & Answer Systems", "source": "Eugene Yan", "topics": ["llm", "evals", "rag", "nlp", "benchmarks"]}
+{"id": "2bb244bc769fe6bed82ebc25b3177a3211c8f519", "title": "Exceptional Leadership: Some Qualities, Behaviors, and Styles", "source": "Eugene Yan", "topics": ["ai-engineering"]}
+{"id": "b7f8d60ab478407ce81d9f22b17dba53434f2cc2", "title": "Building News Agents for Daily News Recaps with MCP, Q, and tmux", "source": "Eugene Yan", "topics": ["llm-agents", "tool-calling", "llm", "python"]}
+{"id": "733cfa165e37ece1101159e8d34485da57237181", "title": "An LLM-as-Judge Won't Save The Product—Fixing Your Process Will", "source": "Eugene Yan", "topics": ["evals", "llm", "rag", "prompting", "ai-engineering"]}
+{"id": "1a2c834df7737e67ec71d1cdfa7f5e57ab7a844e", "title": "Frequently Asked Questions about My Writing Process", "source": "Eugene Yan", "topics": ["llm", "prompting", "evals", "nlp"]}
+{"id": "5da25492baeec9c05d212b26f127315deef9eb09", "title": "Improving Recommendation Systems & Search in the Age of LLMs", "source": "Eugene Yan", "topics": ["recommender-systems", "embeddings", "transformers", "llm"]}
+{"id": "9a916d3a33a6369c30cafcdb9de6a58f5272650b", "title": "Building AI Reading Club: Features & Behind the Scenes", "source": "Eugene Yan", "topics": ["llm", "llm-apps", "ai-engineering", "nlp", "rag"]}
+{"id": "21bf3c63e7cf532f62ba7b0afa963366de219400", "title": "2024 Year in Review", "source": "Eugene Yan", "topics": ["llm", "fine-tuning", "evals", "llm-apps", "mlops"]}
+{"id": "dc4e01815ac1f22e7f7b0775d32bcd77026b84b2", "title": "Seemingly Paradoxical Rules of Writing", "source": "Eugene Yan", "topics": ["nlp"]}
+{"id": "9cfbfe7e0e5cb1ae86e9da55e27c800950199783", "title": "How to Run a Weekly Paper Club (and Build a Learning Community)", "source": "Eugene Yan", "topics": ["llm", "transformers", "fine-tuning", "rag", "rlhf"]}
+{"id": "a2fbabad97cc077b12ec5bf0f00568e01a3e4c5a", "title": "My Minimal MacBook Pro Setup Guide", "source": "Eugene Yan", "topics": ["python", "backend", "security"]}
+{"id": "97327a9cba7247f516b3cc2f342410ad93cae92b", "title": "39 Lessons on Building ML Systems, Scaling, Execution, and More", "source": "Eugene Yan", "topics": ["mlops", "ai-engineering", "evals", "data-engineering", "llm"]}
+{"id": "72cbf3b3a74e7b73a97761f37de0840f153b4435", "title": "AlignEval: Building an App to Make Evals Easy, Fun, and Automated", "source": "Eugene Yan", "topics": ["evals", "llm-apps"]}
+{"id": "e60a398fbd546a96d20bc7a0ab18d253865d4258", "title": "Query Parameters and String Validations¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "59ba5bfd45c73b0ccb0bb2adffd8730562154b6f", "title": "Path Parameters and Numeric Validations¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "21c558f7019c922cfd3c8e86d38a6ad67a9577a8", "title": "Query Parameter Models¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "536368468c698dd96cc0a7094caaf1e9434512ec", "title": "Body - Multiple Parameters¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "d9418ea287d4dad8e935f034d885fe8b46bbe2d7", "title": "Body - Fields¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "1317a44e7414561a5fd70c7a6a309cc29edd791c", "title": "Body - Nested Models¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "4a7f866944afa5518c4f38ee98ebea57183b1b8e", "title": "Declare Request Example Data¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "272c1dcf426f5599c4707ea8d2808d7b1b5db20a", "title": "Extra Data Types¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "567c180a6ba6a8c4bc8df2607998bf90b6e80359", "title": "Cookie Parameters¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "8cdf0bf70d2bb10a7bbdf5f2638114cabfad23e0", "title": "Header Parameters¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "9bdf42279f370033ca6119786eadcd2d82e35e18", "title": "Cookie Parameter Models¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "d393ac1bf573741da8fc8cc2c71dcac31e940dab", "title": "Header Parameter Models¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "e355b0a1e6f0b19199cce8ceb80fdb0756dd4b28", "title": "Response Model - Return Type¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis", "security"]}
+{"id": "3ccd8f6c0fc13a13379253286c469055e9f17d57", "title": "Extra Models¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "security", "apis"]}
+{"id": "a55d2b102199e591b57659a1e3245a4eab1e1d66", "title": "Response Status Code¶", "source": "FastAPI Docs — Tutorial", "topics": ["python", "backend", "apis"]}
+{"id": "0dbd88f1eb90a96304930330fa5ae003272d6570", "title": "lsdefine/GenericAgent", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "tool-calling", "python", "ai-engineering", "backend"]}
+{"id": "808645401859612eab960f209aa62378ccd24b8b", "title": "The-Pocket/PocketFlow-Tutorial-Codebase-Knowledge", "source": "GitHub: LLM agent repos", "topics": ["llm", "llm-agents", "rag", "tool-calling", "python"]}
+{"id": "12a91dff81dc8da626c18e22ff547b5bfb7e0d9c", "title": "The-Pocket/PocketFlow", "source": "GitHub: LLM agent repos", "topics": ["llm", "llm-agents", "rag", "tool-calling", "python"]}
+{"id": "955cd0128b0d43153028f6a060fa9923f26a2971", "title": "strands-agents/harness-sdk", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "tool-calling", "open-models", "python", "ai-engineering"]}
+{"id": "93964280a3288b667b21ae6f15029523a9609c5a", "title": "EvoMap/evolver", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "ai-engineering", "prompting"]}
+{"id": "6a48e330e4837fc15ab12b9d4e23feedad009f23", "title": "Mai-with-u/MaiBot", "source": "GitHub: LLM agent repos", "topics": ["llm", "llm-agents", "ai-engineering", "tool-calling"]}
+{"id": "eae05cadf2c5d54cf623f07e0fa83aa2d165defd", "title": "jeinlee1991/chinese-llm-benchmark", "source": "GitHub: LLM agent repos", "topics": ["llm", "evals", "benchmarks"]}
+{"id": "27aad27eb57a15efd4b3c92bb6a75115e0a422dd", "title": "areal-project/AReaL", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "mlops", "ai-engineering"]}
+{"id": "6a0ee2ff5bef90eaa5ab89e77b4826116e948cc9", "title": "ATH-MaaS/ComfyUI-Copilot", "source": "GitHub: LLM agent repos", "topics": ["llm", "llm-agents", "llm-apps", "ai-engineering"]}
+{"id": "9d48f63e63e064fc1cdaf4d0ff963c71ff50fa0a", "title": "pguso/ai-agents-from-scratch", "source": "GitHub: LLM agent repos", "topics": ["llm", "llm-agents", "prompting", "tool-calling", "ai-engineering"]}
+{"id": "80db9b6c123588f7c6c2fde1b4fee441e4ecfe93", "title": "gptme/gptme", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "llm-apps", "tool-calling", "open-models", "python"]}
+{"id": "2259ed6174478cda534912d214cf888007416120", "title": "langroid/langroid", "source": "GitHub: LLM agent repos", "topics": ["llm-apps", "llm-agents", "tool-calling", "rag", "python"]}
+{"id": "bf5edd5cd0ed48f1fbd618f1dc7cce9b94a56de9", "title": "HolmesGPT/holmesgpt", "source": "GitHub: LLM agent repos", "topics": ["llm", "llm-agents", "tool-calling", "ai-engineering", "data-engineering"]}
+{"id": "e94b283e7611a7c5bf7d193188729796a308dea2", "title": "shroominic/codeinterpreter-api", "source": "GitHub: LLM agent repos", "topics": ["llm-apps", "python", "apis", "backend", "tool-calling"]}
+{"id": "485ad5440bba919b54ebc1743a312704bbfcf948", "title": "THUDM/AgentBench", "source": "GitHub: LLM agent repos", "topics": ["llm-agents", "evals", "benchmarks", "tool-calling"]}
+{"id": "53292bf10927939673d46c6610ed62d2ce4f9bfe", "title": "infiniflow/ragflow", "source": "GitHub: RAG repos", "topics": ["rag", "llm-agents", "open-models", "embeddings", "vector-db"]}
+{"id": "e16b03a4b4d178884ba2d2a0fe280a15ad03199a", "title": "PaddlePaddle/PaddleOCR", "source": "GitHub: RAG repos", "topics": ["llm-apps", "rag", "open-models", "nlp"]}
+{"id": "83d31714ccc89c7403b27f66f7338f57299aadc1", "title": "unclecode/crawl4ai", "source": "GitHub: RAG repos", "topics": ["rag", "llm-apps", "python", "apis", "data-engineering"]}
+{"id": "5535012bfb20c047a83888e0295142a849121971", "title": "datawhalechina/hello-agents", "source": "GitHub: RAG repos", "topics": ["llm-agents", "rag", "rlhf", "evals", "ai-engineering"]}
+{"id": "fd9854aa4cb866b4cc722d71741d88fbd0243e07", "title": "dair-ai/Prompt-Engineering-Guide", "source": "GitHub: RAG repos", "topics": ["prompting", "rag", "llm-agents", "llm", "tool-calling"]}
+{"id": "9a75aafc0f232f11cd056b828b730c35405025ca", "title": "headroomlabs-ai/headroom", "source": "GitHub: RAG repos", "topics": ["llm-agents", "llm-apps", "python", "backend", "tool-calling"]}
+{"id": "b861bbe9f074f62c3640cdc3d7af469f2a00044a", "title": "mem0ai/mem0", "source": "GitHub: RAG repos", "topics": ["benchmarks", "rag", "llm-agents", "embeddings", "ai-engineering"]}
+{"id": "93b5541e3323f39e4d482b131edf8c7d5f6a5a10", "title": "Mintplex-Labs/anything-llm", "source": "GitHub: RAG repos", "topics": ["llm-apps", "llm-agents", "embeddings", "vector-db", "open-models"]}
+{"id": "f9173bb79a9aefe76fd9781bc78573a9f35efe5b", "title": "HKUDS/DeepTutor", "source": "GitHub: RAG repos", "topics": ["llm-apps", "rag", "embeddings", "llm-agents", "tool-calling"]}
+{"id": "e99d137e8d11b62543e62de531be825a9d243639", "title": "pathwaycom/serviette", "source": "GitHub: RAG repos", "topics": ["rag", "vector-db", "embeddings", "llm-apps", "llm"]}
+{"id": "6f83c4b98e8b1cbc97b0129ecd48ebe1d1ada31e", "title": "bojieli/ai-agent-book", "source": "GitHub: RAG repos", "topics": ["llm-agents", "prompting", "rag", "tool-calling", "evals"]}
+{"id": "03d820d32d981506858c38eb0eebe8198ebf055c", "title": "FlowiseAI/Flowise", "source": "GitHub: RAG repos", "topics": ["llm-agents", "backend", "apis", "mlops"]}
+{"id": "6060aca47b108855cb40b8a09ef5f82fd3cf4741", "title": "CherryHQ/cherry-studio", "source": "GitHub: RAG repos", "topics": ["llm-apps", "llm-agents", "open-models", "ai-engineering", "tool-calling"]}
+{"id": "cc411a4bfcc9256c40e2f657be62e796b1908c79", "title": "run-llama/llama_index", "source": "GitHub: RAG repos", "topics": ["llm-apps", "rag", "llm-agents", "python", "vector-db"]}
+{"id": "084c9d9720184678e120e844c39a809554cd5b82", "title": "jeecgboot/JeecgBoot", "source": "GitHub: RAG repos", "topics": ["ai-engineering", "rag", "llm-apps", "open-models"]}
+{"id": "b4eb4f3506d07e3ad99363ea7e8285b622fb8546", "title": "datawhalechina/fun-rec", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "collaborative-filtering", "llm", "transformers", "embeddings"]}
+{"id": "6e7cb0df75fa1a07dfd22295a05b1bd7085b8029", "title": "hongleizhang/RSPapers", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "collaborative-filtering", "llm", "security"]}
+{"id": "8724d3af72a39faaccffca1e2b2900e124b878fb", "title": "lyst/lightfm", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "collaborative-filtering", "python", "embeddings"]}
+{"id": "b59da92faa2a57eb28c97de48c693f9996a8cbcf", "title": "wzhe06/Ad-papers", "source": "GitHub: recommender-system repos", "topics": ["embeddings", "recommender-systems", "collaborative-filtering", "data-engineering", "nlp"]}
+{"id": "856df36b23cab3f7881f838ac68c41abff72ef98", "title": "unum-cloud/USearch", "source": "GitHub: recommender-system repos", "topics": ["vector-db", "embeddings"]}
+{"id": "905ee2ac26a377ad5d2ee4b04ca7b35880372f69", "title": "benfred/implicit", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "collaborative-filtering", "python", "benchmarks"]}
+{"id": "2ead756af5207ebddf6567099405d4738b7ad5cc", "title": "PaddlePaddle/awesome-DeepLearning", "source": "GitHub: recommender-system repos", "topics": ["transformers", "nlp"]}
+{"id": "2aa773c1bb341595445ab7cdfa213f000aaf6bb2", "title": "alibaba/Alink", "source": "GitHub: recommender-system repos", "topics": ["python", "backend", "data-engineering", "mlops", "ai-engineering"]}
+{"id": "6dcde41d44d21c86eb9b7b71c1e05433f1e49f44", "title": "wzhe06/Reco-papers", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems"]}
+{"id": "38617d4d03db0be1e7ab22cffa39b196f0cf131b", "title": "catalyst-team/catalyst", "source": "GitHub: recommender-system repos", "topics": ["python", "mlops", "ai-engineering"]}
+{"id": "03738aa498211b1db1b5f43626a5dc315749b9c4", "title": "rguo12/awesome-causality-algorithms", "source": "GitHub: recommender-system repos", "topics": ["python", "benchmarks", "ai-engineering"]}
+{"id": "af8e1374dcfabf9056c0e63f05d7fcd4031fb05e", "title": "maciejkula/spotlight", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "collaborative-filtering", "python"]}
+{"id": "311047ae4a4e63371e026ff5549051d1397bb86a", "title": "eugeneyan/ml-surveys", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "nlp", "embeddings", "transformers"]}
+{"id": "08554256e22e6a921f6644299266d95bf1cad4b0", "title": "robi56/Deep-Learning-for-Recommendation-Systems", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "collaborative-filtering"]}
+{"id": "adc756f8a769682ca508639fddfd621dfab17566", "title": "wzhe06/SparrowRecSys", "source": "GitHub: recommender-system repos", "topics": ["recommender-systems", "embeddings", "python", "backend"]}
+{"id": "e8148fbdcfc8569f32c1fceab775e60888703d23", "title": "Evals Skills for Coding Agents – Hamel’s Blog", "source": "Hamel Husain", "topics": ["evals", "rag", "llm-agents", "ai-engineering"]}
+{"id": "5a4dae3758b04c065474f14011732aee73ee52fc", "title": "Why I Stopped Using nbdev – Hamel’s Blog", "source": "Hamel Husain", "topics": ["python", "ai-engineering", "llm"]}
+{"id": "9b88f3254e536d3af326b0ada7bdd1433094d370", "title": "Selecting The Right AI Evals Tool – Hamel’s Blog", "source": "Hamel Husain", "topics": ["evals", "ai-engineering", "mlops", "python", "backend"]}
+{"id": "307762ff25e4d49076c1b0b074d6fb38bbfb2cc1", "title": "A Field Guide to Rapidly Improving AI Products – Hamel’s Blog", "source": "Hamel Husain", "topics": ["evals", "llm-apps", "ai-engineering", "rag"]}
+{"id": "6f26d13adeefbeb61ef8ea4ea25a54145ca47fee", "title": "Building an Audience Through Technical Writing: Strategies and Mistakes – Hamel’s Blog", "source": "Hamel Husain", "topics": ["llm-apps", "ai-engineering", "nlp"]}
+{"id": "b979c76d0b9b1f8a5c94d36c660f39742b7765a6", "title": "Using LLM-as-a-Judge For Evaluation: A Complete Guide – Hamel’s Blog", "source": "Hamel Husain", "topics": ["evals"]}
+{"id": "4d944de41eab8ae5c39d4f0dff308fd150416573", "title": "An Open Course on LLMs, Led by Practitioners – Hamel’s Blog", "source": "Hamel Husain", "topics": ["llm", "fine-tuning", "rag", "evals", "mlops"]}
+{"id": "5d118fadbe793ddd15d5992558c943b8fbb4801a", "title": "Ensemble forecasting with IBM Granite time-series models", "source": "Hugging Face Blog", "topics": ["transformers", "python", "open-models"]}
+{"id": "354f89a6c7dbf10c9b4005276656d6e23bc0b97a", "title": "How Specializing the Vocabulary of SLMs Can Cut Inference Cost by 77% in Real Applications", "source": "Hugging Face Blog", "topics": ["fine-tuning", "open-models", "llm", "nlp"]}
+{"id": "f9b499debdda31c09e3233a9bc0b2b59d167a0bd", "title": "Profiling TorchNeuron (Part 1): System-level profiling on AWS Trainium.", "source": "Hugging Face Blog", "topics": ["ai-engineering", "mlops", "backend", "python"]}
+{"id": "9b35c0bfb2f0e3cd6f0b40f1544c7158083b755d", "title": "Granite Speech 5.0: Transcribe, Translate, and Attribute more Accurately and Faster", "source": "Hugging Face Blog", "topics": ["transformers", "open-models", "nlp", "benchmarks", "prompting"]}
+{"id": "84cd8d44e9825e737133c110f0549311792b0780", "title": "Hugging Face ❤️ TorchTPU: TPUs, Natively", "source": "Hugging Face Blog", "topics": ["transformers", "backend", "python", "llm"]}
+{"id": "2596ff929aeef5579581b4037417df8135811f0e", "title": "AnyLanguageModel 1.0: One Year of Local Models on Apple Platforms", "source": "Hugging Face Blog", "topics": ["llm", "open-models", "llm-apps", "apis", "tool-calling"]}
+{"id": "3eb18e5ff7f2a0efc7b65bf76103cb7b1b48a111", "title": "MPS in PyTorch 2.15", "source": "Hugging Face Blog", "topics": ["python", "backend", "llm", "llm-apps", "transformers"]}
+{"id": "9dbc0d55ff9123c63c69dd2978b5a2d8bc7cb130", "title": "TorchNeuron: running HF models on AWS Trainium is easier than ever", "source": "Hugging Face Blog", "topics": ["backend", "transformers", "llm", "python"]}
+{"id": "849b423196d125cc3aaed178ce976945d3094cba", "title": "Welcome Beam: a 501B open model you can own, customize, and scale", "source": "Hugging Face Blog", "topics": ["open-models", "llm", "fine-tuning", "rlhf", "tool-calling"]}
+{"id": "e3c36d4422c6129b6e7c327848f615768d48cad8", "title": "Apertus 1.5 Release Notes", "source": "Hugging Face Blog", "topics": ["llm", "open-models", "fine-tuning", "rlhf", "tool-calling"]}
+{"id": "9d251ac6836a600d8fed2294d5c3f8928f6177ed", "title": "Welcome Muse Spark Open: open-weight frontier multimodal mixture-of-experts model from Meta", "source": "Hugging Face Blog", "topics": ["llm", "open-models", "fine-tuning", "transformers", "llm-agents"]}
+{"id": "3733c75a28bf26df988281155bac3e5cdfdea7ba", "title": "Welcome FLUX.3 Image Klein in Diffusers", "source": "Hugging Face Blog", "topics": ["open-models", "transformers", "python", "prompting"]}
+{"id": "550c4c02e9ff21a9dd88243eaf13df56c12e35f4", "title": "Run fast, private agents on-device with LFM2.5-24B-A2B", "source": "Hugging Face Blog", "topics": ["llm", "llm-agents", "tool-calling", "fine-tuning", "rlhf"]}
+{"id": "0f05fd4155a46f4739db6c46922db7133588da72", "title": "The model that didn't exist, so you made it yourself", "source": "Hugging Face Blog", "topics": ["fine-tuning", "llm-agents", "prompting", "evals", "mlops"]}
+{"id": "91ed3eb235f3237ff9cccd6baf519581daaddeca", "title": "Introducing Falcon ASR", "source": "Hugging Face Blog", "topics": ["nlp", "evals", "benchmarks", "transformers"]}
+{"id": "89764eae00994ca8ac3f14f46dfe626a5f9aca4b", "title": "The Agent Said It Was Done. The Database Disagreed.", "source": "Hugging Face Blog", "topics": ["llm-agents", "tool-calling", "evals", "benchmarks"]}
+{"id": "a885ed61f54a415a08d1866acde4d0ebc6368a44", "title": "AutoSynthData: Generating Training Data for Enterprise Agents", "source": "Hugging Face Blog", "topics": ["llm-agents", "fine-tuning", "ai-engineering", "llm", "tool-calling"]}
+{"id": "581ab3112c302ffee7a7a715c8364c4f103870c2", "title": "Open TTS Leaderboard: Scalable Evaluation for Multilingual Text-to-Speech and Voice Cloning", "source": "Hugging Face Blog", "topics": ["open-models", "benchmarks", "embeddings", "nlp"]}
+{"id": "984223f109f3360b713ad9c5476b160c96fb7faa", "title": "Getting the Source Right, Not Just the Fact: Source-Aware Verification for MCP Agents", "source": "Hugging Face Blog", "topics": ["llm-agents", "tool-calling", "evals", "llm"]}
+{"id": "9552195c964ddb7b23252953cea23af16e9f5c33", "title": "Holo4: powering generalist computer-use agents", "source": "Hugging Face Blog", "topics": ["llm-agents", "tool-calling", "apis", "benchmarks", "llm"]}
+{"id": "48c02b55680128dc88cc00825f9d0c3d37d9fb4d", "title": "Diffusion Models for Video Generation", "source": "Lil'Log (Lilian Weng)", "topics": ["math-cs-foundations", "ai-engineering"]}
+{"id": "3228ea808dd028eeba0c2875407756851d9017ae", "title": "Thinking about High-Quality Human Data", "source": "Lil'Log (Lilian Weng)", "topics": ["data-engineering", "rlhf", "nlp"]}
+{"id": "0ba85f2db71a0b7fe612539d1e8ca3ea4400dcd2", "title": "Adversarial Attacks on LLMs", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "security", "rlhf", "prompting"]}
+{"id": "c47d0779af65e687d48620a0b96f62eb220978c8", "title": "LLM Powered Autonomous Agents", "source": "Lil'Log (Lilian Weng)", "topics": ["llm-agents", "prompting", "tool-calling", "vector-db"]}
+{"id": "987197b84451e3156a7aa6d5fc159377e1ce989b", "title": "Prompt Engineering", "source": "Lil'Log (Lilian Weng)", "topics": ["prompting", "llm", "embeddings", "benchmarks"]}
+{"id": "f712d6ac5c3e038f8303514e4f6ff89cbb6624a1", "title": "The Transformer Family Version 2.0", "source": "Lil'Log (Lilian Weng)", "topics": ["transformers", "nlp", "math-cs-foundations"]}
+{"id": "c871ce24faf8686925505749b9b491017852bd09", "title": "Large Transformer Model Inference Optimization", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "transformers", "mlops"]}
+{"id": "46b22cd4d6c0c8d35d91d523474c0db50cd0f324", "title": "Some Math behind Neural Tangent Kernel", "source": "Lil'Log (Lilian Weng)", "topics": ["math-cs-foundations"]}
+{"id": "54dfe4ddf34a69dc18476307abf290423f38b63e", "title": "Generalized Visual Language Models", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "embeddings", "transformers", "nlp"]}
+{"id": "3d92f9aa0f9b41f9f75c1679b48788fbcfe06235", "title": "Learning with not Enough Data Part 3: Data Generation", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "prompting", "nlp"]}
+{"id": "65766680a6d019445a1425ea63a39b40c838721a", "title": "Learning with not Enough Data Part 2: Active Learning", "source": "Lil'Log (Lilian Weng)", "topics": ["ai-engineering", "math-cs-foundations"]}
+{"id": "1f86fe169aab9c39126e8cc481b310711ae7e5c6", "title": "Learning with not Enough Data Part 1: Semi-Supervised Learning", "source": "Lil'Log (Lilian Weng)", "topics": ["fine-tuning", "llm", "nlp"]}
+{"id": "a4305edf692c1d222715f224fcf6c010b3b7ba9e", "title": "How to Train Really Large Models on Many GPUs?", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "nlp", "ai-engineering", "mlops"]}
+{"id": "40c45d180ace638ec434cbed01e32ae0759d4908", "title": "What are Diffusion Models?", "source": "Lil'Log (Lilian Weng)", "topics": ["math-cs-foundations"]}
+{"id": "be482e44cd6885cb7e6864bfe1009dd0f94f9d7d", "title": "Contrastive Representation Learning", "source": "Lil'Log (Lilian Weng)", "topics": ["embeddings", "math-cs-foundations"]}
+{"id": "2f1c8e915a46e7625f96077a7b64b7742fb312bc", "title": "Reducing Toxicity in Language Models", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "nlp", "security", "evals"]}
+{"id": "49f2208cc26b16e1371142ae10f331fd34bb80af", "title": "Controllable Neural Text Generation", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "prompting", "fine-tuning", "nlp"]}
+{"id": "b376e7aa4838490d416531ddf39ae0ee19625e18", "title": "How to Build an Open-Domain Question Answering System?", "source": "Lil'Log (Lilian Weng)", "topics": ["llm", "rag", "fine-tuning", "transformers", "nlp"]}
+{"id": "9d12b9fe6f5e126f2b1d061399dd553872c8856b", "title": "Neural Architecture Search", "source": "Lil'Log (Lilian Weng)", "topics": ["ai-engineering", "math-cs-foundations"]}
+{"id": "7dfe60d403804b75b3295dc40cf3270e2108a726", "title": "Exploration Strategies in Deep Reinforcement Learning", "source": "Lil'Log (Lilian Weng)", "topics": ["math-cs-foundations"]}
+{"id": "a876ee603b34104a4ac1e6f9eb8a9669feb6e312", "title": "5. Data Structures", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "7beb8175a200590a5e817a183794fd638c65900f", "title": "6. Modules", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "7a74039fda486cc7046f971e734b54e0c3e24015", "title": "7. Input and output", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "eb537f09fbb9680aa11273b035d8dd492228a613", "title": "8. Errors and Exceptions", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "717b760dc5e940b62279ed246c87806f6c3fd61d", "title": "9. Classes", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "ba1219b61f55b7275561f564339822ebbd677103", "title": "10. Brief tour of the standard library", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "ced9dd46ecc8d324c1507bc0e7999d8643dd8ac5", "title": "11. Brief tour of the standard library — part II", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "19547341e0073a0fc86c07ccbc323ee037d3cb9c", "title": "12. Virtual Environments and Packages", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "def1cdd7cd1d7a6bfecf9b5d9352b4811ba85064", "title": "13. What Now?", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "02e2a8f76cd824d120d3aa716c2ad3e7096f7d9d", "title": "14. Interactive Input Editing and History Substitution", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "2536ac2fd26c8b4f00ad8efdc5002136b63de896", "title": "15. Floating-Point Arithmetic: Issues and Limitations", "source": "Python Docs — Tutorial", "topics": ["math-cs-foundations", "python"]}
+{"id": "1fc6622f55a56f17249db7734fa26c21fbfab1bf", "title": "16. Appendix", "source": "Python Docs — Tutorial", "topics": ["python"]}
+{"id": "5699208333bf1755b650e67eaccfc5ef308cab66", "title": "Release: battledrones v14: Compass Rose, a four player map", "source": "Simon Willison's Weblog", "topics": ["prompting", "backend", "python"]}
+{"id": "18216b018fb1ff4f9dcac542918d163af3b0f0ff", "title": "Tool: Quick Study", "source": "Simon Willison's Weblog", "topics": ["llm", "llm-apps", "prompting"]}
+{"id": "6c51129e93f61d6bfd1eb8442e4c471f06be25fd", "title": "Introducing Kimi K3.1 Pro", "source": "Simon Willison's Weblog", "topics": ["llm", "open-models", "benchmarks"]}
+{"id": "f29afd1567254e522e6c18a4627730e71ee39ae7", "title": "Donating Agent Skills to the Agentic AI Foundation", "source": "Simon Willison's Weblog", "topics": ["llm-agents", "prompting"]}
+{"id": "918065aafd8b1ca439d85160c2c8bbefabed77b6", "title": "Today’s PHP Security Release, and How We’re Strengthening PHP Security", "source": "Simon Willison's Weblog", "topics": ["security", "backend"]}
+{"id": "5158d3df898bb242cc0a3130235c813691de07b1", "title": "Panache — RTS Belle Époque pour mobile", "source": "Simon Willison's Weblog", "topics": ["python"]}
+{"id": "4dc8a56e037376de6e3b1d36b160566eb3cf8c69", "title": "Battle Drones—a vibe coded RTS with audio-based multiplayer", "source": "Simon Willison's Weblog", "topics": ["llm", "llm-agents", "prompting", "llm-apps", "ai-engineering"]}
+{"id": "6c096b15e9b9bd770a6ecd554055c881e4568f5d", "title": "My obituary for programming", "source": "Simon Willison's Weblog", "topics": ["llm", "llm-apps", "ai-engineering"]}
+{"id": "f60ec69786134585e991545d2acea16aa93208b9", "title": "Research: sparqlite: SPARQL 1.1 inside SQLite, written in Rust", "source": "Simon Willison's Weblog", "topics": ["llm", "llm-agents", "prompting", "ai-engineering", "backend"]}
+{"id": "40b611a330c7478c028f8a5cac8062e80ead7ceb", "title": "Anthropic tells investors quarterly revenue up nearly 50% to $16.8bn ahead of IPO", "source": "Simon Willison's Weblog", "topics": ["llm", "fine-tuning"]}
+{"id": "2cf7b587d05289dbca99641df0fe10a06691a472", "title": "Tool: LaTeX renderer", "source": "Simon Willison's Weblog", "topics": ["llm-apps", "prompting", "security", "ai-engineering"]}
