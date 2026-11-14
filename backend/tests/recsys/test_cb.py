@@ -546,3 +546,41 @@ def test_preference_drift() -> None:
     sim_to_backend = float(cosine_sim(drifted_profile, doc_vectors["backend_2"]))
 
     assert sim_to_ai > sim_to_backend
+
+
+def test_user_profile_time_decay_30_days_vs_1_day() -> None:
+    """
+    A user with old events only (30 days before 'now') gets a more decayed profile
+    than with the same events at 1 day before 'now'.
+    """
+    now = datetime(2026, 11, 14, 12, 0, 0, tzinfo=UTC)
+    t_1day = now - timedelta(days=1)
+    t_30days = now - timedelta(days=30)
+    t_anchor = now
+
+    doc_vectors = {
+        "doc_target": np.array([1.0, 0.0], dtype=np.float64),
+        "doc_baseline": np.array([0.0, 1.0], dtype=np.float64),
+    }
+
+    # When target event happened 1 day ago vs 30 days ago, relative to current time:
+    events_1day = [
+        {"doc_id": "doc_target", "type": "read", "dwell_seconds": 120, "ts": t_1day.isoformat()},
+        {"doc_id": "doc_baseline", "type": "read", "dwell_seconds": 120, "ts": t_anchor.isoformat()},
+    ]
+    events_30days = [
+        {"doc_id": "doc_target", "type": "read", "dwell_seconds": 120, "ts": t_30days.isoformat()},
+        {"doc_id": "doc_baseline", "type": "read", "dwell_seconds": 120, "ts": t_anchor.isoformat()},
+    ]
+
+    profile_1day = user_profile(events_1day, doc_vectors, now=now)
+    profile_30days = user_profile(events_30days, doc_vectors, now=now)
+
+    sim_1day = float(cosine_sim(profile_1day, doc_vectors["doc_target"]))
+    sim_30days = float(cosine_sim(profile_30days, doc_vectors["doc_target"]))
+
+    assert sim_1day > sim_30days
+    # At 30 days (decay 2^(-30/7) ≈ 0.051), profile on doc_target is heavily decayed compared to 1 day (~0.906)
+    assert sim_30days < 0.1
+    assert sim_1day > 0.6
+

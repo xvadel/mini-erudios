@@ -112,7 +112,10 @@ def test_reproducibility_event_hash(tmp_path, monkeypatch):
         repo.reset_conn()
 
         import erudios.web.routes.feed_routes as fr
+        from erudios.recsys.cb import reset_global_index
+
         fr._corpus_loaded = False
+        reset_global_index()
 
         # Seed test documents into DB with fixed timestamps
         for i in range(1, 6):

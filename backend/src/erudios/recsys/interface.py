@@ -91,7 +91,12 @@ class ContentBasedRecommender:
         self.interaction_threshold = interaction_threshold
         self._recency = RecencyBaseline()
 
-    def recommend(self, user_id: int, k: int = 20) -> list[dict[str, Any]]:
+    def recommend(
+        self,
+        user_id: int,
+        k: int = 20,
+        now: Any | None = None,
+    ) -> list[dict[str, Any]]:
         from erudios.db import repo
         from erudios.recsys.cb import INTERACTION_EVENT_TYPES, recommend_cb
 
@@ -102,7 +107,7 @@ class ContentBasedRecommender:
         )
 
         if interaction_count >= self.interaction_threshold:
-            cb_recs = recommend_cb(user_id=user_id, k=k, exclude_seen=True, shelf="for_you")
+            cb_recs = recommend_cb(user_id=user_id, k=k, exclude_seen=True, shelf="for_you", now=now)
             if cb_recs:
                 return cb_recs
 

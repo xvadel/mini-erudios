@@ -259,6 +259,10 @@ def build_tfidf(docs: list[dict[str, Any]] | list[str]) -> TfidfIndex:
         _GLOBAL_INDEX = idx
         return idx
 
+    # Deterministic document ordering by doc.id (sha1) when documents are dicts
+    if docs and isinstance(docs[0], dict) and "id" in docs[0]:
+        docs = sorted(docs, key=lambda d: str(d.get("id", "")))
+
     ids: list[str] = []
     texts: list[str] = []
     for doc in docs:
@@ -393,14 +397,14 @@ def implicit_score(events: list[dict[str, Any]]) -> dict[str, float]:
                 doc_max_implicit[doc_id] = s
 
     # Resolve read events: treat as open (1.0) or long-read (2.0)
-    for doc_id, total_dwell in doc_dwell.items():
+    for doc_id, total_dwell in sorted(doc_dwell.items()):
         read_score = 2.0 if total_dwell >= READ_MIN_DWELL_SECONDS else 1.0
         if doc_id not in doc_max_implicit or read_score > doc_max_implicit[doc_id]:
             doc_max_implicit[doc_id] = read_score
 
-    # Build final scores
+    # Build final scores in deterministic doc_id order
     scores: dict[str, float] = {}
-    for doc_id in doc_has_interaction:
+    for doc_id in sorted(doc_has_interaction):
         if doc_id in doc_ratings:
             # Latest rating wins: sort by parsed datetime to avoid ISO string variations
             _, latest_val = max(doc_ratings[doc_id], key=lambda x: _parse_iso_ts(x[0]))
@@ -507,7 +511,7 @@ def user_profile(
     # Ensure reference now is timezone-aware for comparison
     now_cmp = now if now.tzinfo is not None else now.replace(tzinfo=UTC)
 
-    for doc_id, score in scores.items():
+    for doc_id, score in sorted(scores.items()):
         if score == 0.0:
             continue  # neutral — excluded from both centroids
 
@@ -560,9 +564,22 @@ def recommend_cb(
     k: int = 20,
     exclude_seen: bool = True,
     shelf: str = "for_you",
+    now: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """
     Generate content-based recommendations for user_id using the global TF-IDF index.
+
+    Parameters:
+    - user_id: ID of the user.
+    - k: Maximum number of recommendations to return.
+    - exclude_seen: Whether to exclude documents the user has interacted with.
+    - shelf: Shelf tag attached to returned documents.
+    - now: Reference timestamp for exponential time decay in user profile calculation.
+      In production, the feed route / ContentBasedRecommender passes this explicitly:
+      the simulated clock (via X-Sim-Time header) when SIMULATION=1, otherwise datetime.now(UTC).
+      If omitted (None), a deterministic fallback is used for tests: defaults to the
+      user's latest interaction timestamp (or datetime.now(UTC) if no events exist),
+      preventing test-process wall-clock non-determinism.
 
     Algorithm:
     1. Load the global TF-IDF index (built at app startup via build_tfidf).
@@ -621,7 +638,13 @@ def recommend_cb(
                 old_profile = mean_vec / norm
 
     # Compute user profile
-    now = datetime.now(UTC)
+    if now is None:
+        if events:
+            # Deterministic time reference: use latest interaction timestamp if available
+            latest_str = max((str(ev.get("ts", "")) for ev in events if ev.get("ts")), default="")
+            now = _parse_iso_ts(latest_str) if latest_str else datetime.now(UTC)
+        else:
+            now = datetime.now(UTC)
     profile = user_profile(events, doc_vectors, now=now, old_profile=old_profile)
 
     if np.linalg.norm(profile) < 1e-12:

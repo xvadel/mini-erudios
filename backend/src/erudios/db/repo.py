@@ -180,7 +180,7 @@ def list_docs(
     if order_by not in _allowed_order:
         order_by = "published_at DESC"
     return get_conn().execute(
-        f"SELECT * FROM docs ORDER BY {order_by} LIMIT ? OFFSET ?",  # noqa: S608
+        f"SELECT * FROM docs ORDER BY {order_by}, id ASC LIMIT ? OFFSET ?",  # noqa: S608
         (limit, offset),
     ).fetchall()
 

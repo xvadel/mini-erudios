@@ -51,7 +51,7 @@ def sync_tfidf_index() -> Any:
     from erudios.recsys.cb import build_tfidf  # noqa: PLC0415
 
     all_rows = repo.list_docs(limit=100000)
-    docs = [dict(r) for r in all_rows]
+    docs = sorted([dict(r) for r in all_rows], key=lambda d: str(d.get("id", "")))
     return build_tfidf(docs)
 
 
@@ -86,8 +86,9 @@ def _ensure_corpus_loaded() -> None:
                         except (json.JSONDecodeError, KeyError):
                             pass
         _corpus_loaded = True
+        sync_tfidf_index()
 
-    if get_global_index() is None:
+    elif get_global_index() is None:
         sync_tfidf_index()
 
 
@@ -142,9 +143,11 @@ async def feed(
     _ensure_corpus_loaded()
     recommender = make_recommender()
     request_id = new_request_id()
-    docs = recommender.recommend(user["id"], k=20)
     csrf = get_or_create_csrf_token(request)
     ts = resolve_ts(request)
+    from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
+
+    docs = recommender.recommend(user["id"], k=20, now=_parse_iso_ts(ts))
 
     # Log impressions
     for rank, doc in enumerate(docs, start=1):
