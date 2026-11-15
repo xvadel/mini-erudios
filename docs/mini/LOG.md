@@ -337,3 +337,80 @@ Muting operates at two complementary levels: (1) candidate filtering (preventing
 ## What I would do differently
 
 Add unit critique buttons directly in the explanation popover (e.g. "Less like this topic") to provide a shortcut to muting directly from the feed.
+
+# S2 — Filters + QuickXPlain (Lean Mode)
+
+**Date:** 2026-11-14  
+**Branch:** main
+
+## What was done
+1. **Knowledge-Based Constraints (`backend/src/erudios/recsys/kb.py`)**:
+   - Implemented `Constraint(name, predicate)` dataclass with callable predicate signatures.
+   - Implemented `filter_docs(docs, constraints)` sequentially filtering candidates.
+   - Added standard constraint constructors: `type_constraint`, `source_constraint`, `topic_include_constraint`, `topic_exclude_constraint`, `max_reading_minutes_constraint` (word_count / 200), and `recency_window_constraint(days, now)`.
+
+2. **QuickXPlain Minimal Conflict Detection (`backend/src/erudios/recsys/quickxplain.py`)**:
+   - Implemented Ulrich Junker's QuickXPlain recursive divide-and-conquer algorithm to isolate one minimal conflict set (MCS) when candidate constraints are mutually unsatisfiable across the corpus ($CS \subseteq C$ such that $CS$ is inconsistent and $\forall c \in CS, CS \setminus \{c\}$ is consistent).
+
+3. **Burke Cascade Hybrid (KB → CB)**:
+   - Modified `recommend_cb` in `cb.py` and `RecencyBaseline.recommend` in `interface.py` to accept `constraints: list[Constraint] | None`.
+   - Applied constraint satisfaction prior to content-based scoring, forming a Burke cascade hybrid.
+
+4. **Web UI & Conflict Repair**:
+   - `feed_routes.py` parses query filters (`filter_type`, `filter_source`, `filter_topic`, `filter_max_minutes`, `filter_recency_days`), runs the KB $\to$ CB cascade, and invokes `quickxplain` when active filters yield 0 recommendations.
+   - `feed.html` includes a responsive filter panel and renders a minimal conflict resolution alert with one-click repair buttons that relax conflicting constraints.
+
+5. **Tests (`backend/tests/recsys/test_quickxplain.py`)**:
+   - `test_filter_docs_basic`: basic constraint filtering verification.
+   - `test_known_minimal_conflict_toy_corpus`: exact minimal conflict detection on known toy corpus.
+   - `test_property_20_random_overconstrained_users`: 20 random over-constrained user configurations verifying inconsistency and brute-force minimality ($\forall c \in CS, CS \setminus \{c\}$ restores $\ge 1$ doc).
+   - `test_web_feed_filter_cascade_and_repair_buttons`: end-to-end HTTP integration test of filter cascade, empty-feed conflict panel, and repair button links.
+
+6. **Traceability**:
+   - Updated `docs/mini/irs/README.md` to mark Module 4 CSP constraint filtering and QuickXPlain as `done` and updated Module 5 to reflect the Burke cascade hybrid.
+
+## Result
+- 131 passed tests, 1 skipped.
+- `ruff check .` clean.
+- `scripts/check_traceability.py` passes (both matrices green).
+
+## Decision
+Adopted LEAN MODE for S2: focused strictly on core knowledge-based filtering, QuickXPlain divide-and-conquer conflict detection, the Burke KB $\to$ CB cascade, and UI conflict repair.
+
+## Later
+Critiquing (`apply_critique` for 'shorter' and 'newer' buttons) logged for implementation during future extension phases.
+
+## What I would do differently
+Implement hitting-set based multi-conflict explanation to present repairs for multiple independent conflicts simultaneously when users supply heavily over-constrained criteria.
+
+
+---
+
+## S3 – Agent Tools, Loop, Guardrails, Chat UI, Golden-Tasks (2026-11-14)
+
+## What was done
+
+| File | Purpose |
+|------|---------|
+| `backend/src/erudios/agent/guardrails.py` | URL policy (scheme, DNS resolve, private-IP block, allow-list), token-budget counter, size cap (2 MiB), content-type check, minimum-word enforcement, exception hierarchy. |
+| `backend/src/erudios/agent/tools.py` | `search_web` (Tavily API, 3-call per-run budget), `fetch_and_ingest` (httpx streaming + trafilatura extraction + `upsert_doc`), `recommend` (wrapper with token-budget). |
+| `backend/src/erudios/agent/loop.py` | Deterministic 6-step loop; orchestrates search → ingest → recommend; logs each step to JSONL trace under `logs/agent_traces/`; catches and records guardrail exceptions. |
+| `backend/src/erudios/web/templates/chat.html` | Jinja2 template extending `base.html`; renders tool-call timeline from embedded trace JSON. |
+| `backend/src/erudios/web/static/chat.js` | Client-side JSONL renderer with copy-to-clipboard buttons. |
+| `backend/tests/fixtures/poisoned.html` | HTML fixture with embedded `<script>` injection attempts and ≥200 real words for positive-case testing. |
+| `backend/tests/scripts/test_golden_tasks.py` | Five offline tests: Tavily budget exhaustion, safe-page ingestion, injection-string extraction, private-IP block, and loop JSONL trace. All mocked/offline (no network). |
+| `docs/mini/irs/README.md` | Appended rows for Agent Tools, Guardrails, Loop, Chat UI, Golden-tasks Runner – all marked `done`. |
+
+## Result
+- 136 passed tests, 1 skipped (131 pre-existing + 5 new golden-tasks).
+- `ruff check .` clean across all three agent modules and test file.
+- `scripts/check_traceability.py` passes.
+
+## Decision
+- Used `httpx.Client.stream("GET", ...)` context-manager API (not the deprecated `stream=True` kwarg) to satisfy both httpx and the streaming guardrail.
+- Stored Tavily call counter on the `search_web` function object (function attribute) rather than a separate module-level variable; `reset_agent_budget()` resets both the token counter and the Tavily counter atomically.
+- Golden-tasks tests are fully offline: Tavily mocked via `unittest.mock.patch`; `fetch_and_ingest` tested with an in-process mock streaming response (bypasses network and actual HTTP server).
+
+## What I would do differently
+- Add a disk-based Tavily fixture cache (as specified in the original S3 prompt) so the same query returns the same recorded fixture in both test and production runs; deferred to later.
+- Use `datetime.datetime.now(datetime.UTC)` instead of the deprecated `utcnow()` throughout.
