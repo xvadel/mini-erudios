@@ -1,0 +1,20 @@
+# backend/src/erudios/web/templates/chat.html
+"""Chat panel UI for displaying the agent tool‑call timeline.
+
+The feed page will include a button that toggles this panel. The panel reads a
+hidden JSONL blob that the ``agent.loop`` writes to ``logs/agent_traces`` and
+renders each step as a simple list entry.
+"""
+
+{% extends "base.html" %}
+{% block title %}Tool‑Call Timeline{% endblock %}
+
+{% block content %}
+<h2>Agent Tool‑Call Timeline</h2>
+<div id="timeline-container">
+  <pre id="timeline-data" style="display:none;">{{ trace_json|e }}</pre>
+  <ul id="timeline-list"></ul>
+</div>
+<script src="{{ url_for('static', filename='chat.js') }}"></script>
+{% endblock %}
+
