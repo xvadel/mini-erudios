@@ -31,7 +31,9 @@ templates = Jinja2Templates(directory=str(__import__("pathlib").Path(__file__).p
 async def signup_form(request: Request) -> HTMLResponse:
     csrf = get_or_create_csrf_token(request)
     resp = templates.TemplateResponse(
-        request=request, name="signup.html", context={"csrf_token": csrf, "error": None}
+        request=request,
+        name="signup.html",
+        context={"csrf_token": csrf, "error": None, "current_page": "signup"},
     )
     set_csrf_cookie(resp, csrf)
     return resp
@@ -78,7 +80,9 @@ async def signup_submit(
 async def login_form(request: Request) -> HTMLResponse:
     csrf = get_or_create_csrf_token(request)
     resp = templates.TemplateResponse(
-        request=request, name="login.html", context={"csrf_token": csrf, "error": None}
+        request=request,
+        name="login.html",
+        context={"csrf_token": csrf, "error": None, "current_page": "login"},
     )
     set_csrf_cookie(resp, csrf)
     return resp
@@ -102,10 +106,6 @@ async def login_submit(
         )
         set_csrf_cookie(resp, csrf)
         return resp
-    token = repo.create_session(user["id"])
-    redirect = RedirectResponse(url="/feed", status_code=status.HTTP_303_SEE_OTHER)
-    set_session_cookie(redirect, token)
-    return redirect
     token = repo.create_session(user["id"])
     redirect = RedirectResponse(url="/feed", status_code=status.HTTP_303_SEE_OTHER)
     set_session_cookie(redirect, token)

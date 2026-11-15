@@ -1,20 +1,59 @@
-# backend/src/erudios/web/templates/chat.html
-"""Chat panel UI for displaying the agent tool‑call timeline.
-
-The feed page will include a button that toggles this panel. The panel reads a
-hidden JSONL blob that the ``agent.loop`` writes to ``logs/agent_traces`` and
-renders each step as a simple list entry.
-"""
-
 {% extends "base.html" %}
-{% block title %}Tool‑Call Timeline{% endblock %}
-
+{% block title %}Agent Assistant & Timeline — erudios{% endblock %}
 {% block content %}
-<h2>Agent Tool‑Call Timeline</h2>
-<div id="timeline-container">
-  <pre id="timeline-data" style="display:none;">{{ trace_json|e }}</pre>
-  <ul id="timeline-list"></ul>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem">
+  <h1 style="margin:0">Agent Assistant & Discovery</h1>
+  <span class="chip" style="font-size:.9rem;background:#dbeafe;color:#1e40af">Autonomous S3 Agent</span>
 </div>
-<script src="{{ url_for('static', filename='chat.js') }}"></script>
+
+<div class="card" style="margin-bottom:1.5rem">
+  <h2>Ask the Agent</h2>
+  <p class="meta">Search technical docs via Tavily, ingest fresh articles, or discover topics with strict security guardrails.</p>
+  <form method="get" action="/chat" style="display:flex;gap:.75rem;margin-top:1rem">
+    <input type="text" name="q" value="{{ query or '' }}" placeholder="e.g. Find me recent best practices on RAG..." style="margin:0;flex:1">
+    <button type="submit" class="btn btn-primary" style="white-space:nowrap">Run Agent</button>
+  </form>
+</div>
+
+{% if query %}
+<div class="card" style="border-left:4px solid #3b82f6;background:#f0fdf4">
+  <h2 style="font-size:1.15rem;color:#15803d;margin-bottom:.4rem">Agent Run Completed</h2>
+  <p style="font-size:.95rem;color:#166534">
+    Executed autonomous loop for query: <strong>"{{ query }}"</strong>.
+  </p>
+  {% if recommendations %}
+  <div style="margin-top:1rem">
+    <h3 style="font-size:1.05rem;margin-bottom:.5rem">Recommended Documents:</h3>
+    <ul style="padding-left:1.5rem;line-height:1.8">
+      {% for rec in recommendations %}
+      <li>
+        <a href="/doc/{{ rec.id }}" style="font-weight:600;color:#2563eb">{{ rec.title or rec.id }}</a>
+        <span class="meta">({{ rec.source or "web" }})</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Audit Trace Timeline</h2>
+  <p class="meta">Chronological record of tool calls (<code>search_web</code>, <code>fetch_and_ingest</code>, <code>recommend</code>) and security guardrails.</p>
+  
+  <div id="timeline-container" style="margin-top:1rem">
+    {% if trace_json %}
+      <pre id="timeline-data" style="display:none;">{{ trace_json|e }}</pre>
+      <ul id="timeline-list" style="list-style:none;padding:0;display:flex;flex-direction:column;gap:.75rem"></ul>
+    {% else %}
+      <p style="color:#64748b;font-style:italic">No recent agent traces found. Run a query above or execute <code>pytest backend/tests/scripts/test_golden_tasks.py</code> to generate a trace.</p>
+    {% endif %}
+  </div>
+</div>
 {% endblock %}
 
+{% block scripts %}
+{% if trace_json %}
+<script src="/static/chat.js"></script>
+{% endif %}
+{% endblock %}

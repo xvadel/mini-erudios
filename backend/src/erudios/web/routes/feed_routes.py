@@ -296,6 +296,7 @@ async def feed(
             "taxonomy": _load_taxonomy(),
             "csrf_token": csrf,
             "request_id": request_id,
+            "current_page": "feed",
         },
     )
     set_csrf_cookie(resp, csrf)
@@ -477,7 +478,7 @@ async def saved_page(
     resp = templates.TemplateResponse(
         request=request,
         name="saved.html",
-        context={"user": user, "docs": docs_list, "csrf_token": csrf},
+        context={"user": user, "docs": docs_list, "csrf_token": csrf, "current_page": "saved"},
     )
     set_csrf_cookie(resp, csrf)
     return resp
@@ -595,6 +596,7 @@ async def interests_page(
             "muted_topics": sorted(muted_topics),
             "top_terms": top_terms,
             "csrf_token": csrf,
+            "current_page": "interests",
         },
     )
     set_csrf_cookie(resp, csrf)
@@ -674,7 +676,122 @@ async def trending_page(
             "topics": trending_topics,
             "window": window_days,
             "csrf_token": csrf,
+            "current_page": "trending",
         },
     )
     set_csrf_cookie(resp, csrf)
     return resp
+
+
+# ---------------------------------------------------------------------------
+# Analytics (S4 / S5 / Demo)
+# ---------------------------------------------------------------------------
+
+@router.get("/analytics", response_class=HTMLResponse)
+async def analytics_page(
+    request: Request,
+) -> HTMLResponse:
+    from erudios.web.auth import get_current_user  # noqa: PLC0415
+
+    user = get_current_user(request)
+    csrf = get_or_create_csrf_token(request)
+
+    eval_json_path = Path(__file__).resolve().parents[5] / "reports" / "results.json"
+    eval_rows = []
+    caveat = ""
+
+    if eval_json_path.exists():
+        try:
+            with eval_json_path.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+            caveat = data.get("header_caveat", "")
+            methods = data.get("methods", {})
+
+            for name, metrics in methods.items():
+                p5 = metrics.get("precision@5", {})
+                p10 = metrics.get("precision@10", {})
+                ndcg5 = metrics.get("ndcg@5", {})
+                ndcg10 = metrics.get("ndcg@10", {})
+                cov = metrics.get("coverage@10", {})
+                div = metrics.get("diversity@10", {})
+
+                eval_rows.append({
+                    "method": name,
+                    "p5": f"{p5.get('mean', 0.0):.3f} ± {p5.get('std', 0.0):.3f}",
+                    "p10": f"{p10.get('mean', 0.0):.3f} ± {p10.get('std', 0.0):.3f}",
+                    "ndcg5": f"{ndcg5.get('mean', 0.0):.3f} ± {ndcg5.get('std', 0.0):.3f}",
+                    "ndcg10": f"{ndcg10.get('mean', 0.0):.3f} ± {ndcg10.get('std', 0.0):.3f}",
+                    "coverage": f"{cov.get('mean', 0.0):.3f} ± {cov.get('std', 0.0):.3f}",
+                    "ild": f"{div.get('mean', 0.0):.3f} ± {div.get('std', 0.0):.3f}",
+                    "is_cb": (name == "cb_tfidf"),
+                })
+        except Exception:
+            pass
+
+    resp = templates.TemplateResponse(
+        request=request,
+        name="analytics.html",
+        context={
+            "user": user,
+            "eval_rows": eval_rows,
+            "caveat": caveat,
+            "csrf_token": csrf,
+            "current_page": "analytics",
+        },
+    )
+    set_csrf_cookie(resp, csrf)
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# Chat & Agent Timeline
+# ---------------------------------------------------------------------------
+
+@router.get("/chat", response_class=HTMLResponse)
+async def chat_page(
+    request: Request,
+    user: dict = Depends(require_user),
+) -> HTMLResponse:
+    _ensure_corpus_loaded()
+    csrf = get_or_create_csrf_token(request)
+    qparams = request.query_params
+    query = qparams.get("q", "").strip()
+
+    recommendations = []
+    if query:
+        from erudios.agent.tools import recommend  # noqa: PLC0415
+
+        try:
+            ts = resolve_ts(request)
+            from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
+            recs = recommend(user_id=user["id"], k=5, now=_parse_iso_ts(ts))
+            recommendations = recs
+        except Exception:
+            recommendations = []
+
+    # Read latest trace file if available
+    trace_dir = Path(__file__).resolve().parents[5] / "logs" / "agent_traces"
+    trace_json = ""
+    if trace_dir.exists():
+        traces = sorted(trace_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if traces:
+            try:
+                trace_json = traces[0].read_text(encoding="utf-8")
+            except Exception:
+                trace_json = ""
+
+    resp = templates.TemplateResponse(
+        request=request,
+        name="chat.html",
+        context={
+            "user": user,
+            "query": query,
+            "recommendations": recommendations,
+            "trace_json": trace_json,
+            "csrf_token": csrf,
+            "current_page": "chat",
+        },
+    )
+    set_csrf_cookie(resp, csrf)
+    return resp
+
