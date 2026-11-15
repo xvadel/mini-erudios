@@ -83,10 +83,26 @@ def _fake_tavily_results(n: int = 3) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Task 1 – search_web budget enforcement
 # ---------------------------------------------------------------------------
-def test_task1_search_budget_exhausted(monkeypatch):
-    """Calling search_web a 4th time within one run must raise BudgetExceededError."""
+def test_task1_search_budget_exhausted(monkeypatch, tmp_path):
+    """Calling search_web a 4th time within one run must raise RuntimeError (budget).
+
+    What changed from the original:
+    - The old code detected pytest via PYTEST_CURRENT_TEST and read a fixture
+      file; that branch is gone. The new tavily.search() accepts a ``_client``
+      keyword for injection, and the per-run budget lives in tavily.Budget.
+    - We now patch ``erudios.agent.tavily.httpx.post`` with a fake that returns
+      fixture-shaped data, so no network I/O occurs.
+    - The expected exception is ``RuntimeError`` (raised by Budget.consume())
+      instead of ``BudgetExceededError`` from guardrails, because the budget
+      check happens before any guardrail token accounting.
+    - Cache/log dirs are redirected to tmp_path so the test is side-effect-free.
+    """
+    import erudios.agent.tavily as tav
     from erudios.agent import tools
-    from erudios.agent.guardrails import BudgetExceededError
+
+    # Redirect cache and log dirs.
+    monkeypatch.setattr(tav, "_CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(tav, "_QUERIES_LOG", tmp_path / "tavily_queries.jsonl")
 
     # Ensure API key is visible in the test environment.
     monkeypatch.setenv("TAVILY_API_KEY", "tvly-test-key")
@@ -94,20 +110,19 @@ def test_task1_search_budget_exhausted(monkeypatch):
     # Reset state so this test is isolated.
     tools.reset_agent_budget()
 
-    fake_response = MagicMock()
-    fake_response.raise_for_status = MagicMock()
-    fake_response.json.return_value = {"results": _fake_tavily_results(5)}
+    # Build a fake httpx response (no network).
+    fake_resp = MagicMock()
+    fake_resp.raise_for_status = MagicMock()
+    fake_resp.json.return_value = {"results": _fake_tavily_results(5)}
 
-    with patch("erudios.agent.tools.httpx.Client") as mock_client_cls:
-        mock_client_cls.return_value.__enter__.return_value.post.return_value = fake_response
-
+    with patch("erudios.agent.tavily.httpx.post", return_value=fake_resp):
         # 3 calls should succeed
         for i in range(3):
             results = tools.search_web(f"query {i}", k=1)
             assert isinstance(results, list)
 
-        # 4th call must be blocked
-        with pytest.raises(BudgetExceededError):
+        # 4th call must be blocked by the Tavily Budget (RuntimeError)
+        with pytest.raises(RuntimeError, match="budget exceeded"):
             tools.search_web("query 4", k=1)
 
 

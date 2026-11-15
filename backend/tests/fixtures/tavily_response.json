@@ -1,0 +1,25 @@
+{
+  "query": "best python tutorials 2024",
+  "results": [
+    {
+      "title": "Python Tutorial – Real Python",
+      "url": "https://realpython.com/python-tutorial/",
+      "content": "A comprehensive guide to learning Python from scratch.",
+      "score": 0.95
+    },
+    {
+      "title": "The Python Tutorial – docs.python.org",
+      "url": "https://docs.python.org/3/tutorial/",
+      "content": "Official Python 3 tutorial covering all language features.",
+      "score": 0.92
+    },
+    {
+      "title": "Learn Python – W3Schools",
+      "url": "https://www.w3schools.com/python/",
+      "content": "Beginner-friendly Python tutorials with examples.",
+      "score": 0.88
+    }
+  ],
+  "response_time": 0.42
+}
+

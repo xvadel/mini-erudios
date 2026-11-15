@@ -17,7 +17,6 @@ them in the JSONL trace.
 """
 
 import datetime as dt
-import os
 from typing import Any
 
 import httpx
@@ -26,7 +25,6 @@ import trafilatura
 from ..db import repo
 from ..recsys.interface import make_recommender
 from .guardrails import (
-    BudgetExceededError,
     GuardrailError,
     check_content_type,
     enforce_budget,
@@ -40,53 +38,19 @@ from .guardrails import (
 # ---------------------------------------------------------------------------
 # search_web – Tavily API wrapper
 # ---------------------------------------------------------------------------
-_TAVILY_ENDPOINT = "https://api.tavily.com/search"
-_TAVILY_BUDGET_PER_RUN = 3  # allowed calls per agent run
-
-
-def _tavily_budget_remaining() -> int:
-    """Return the remaining number of Tavily API calls for this run.
-
-    The counter is stored on the ``search_web`` function object so that it is
-    reset together with the generic token budget.
-    """
-    if not hasattr(search_web, "_calls_used"):
-        search_web._calls_used = 0
-    return max(0, _TAVILY_BUDGET_PER_RUN - search_web._calls_used)
-
-
-def _increment_tavily_counter() -> None:
-    """Increment the internal Tavily call counter."""
-    search_web._calls_used = getattr(search_web, "_calls_used", 0) + 1
 
 
 def search_web(query: str, k: int = 5) -> list[dict[str, Any]]:
     """Search the web via Tavily and return up to ``k`` results.
 
-    The function respects the per‑run budget of ``_TAVILY_BUDGET_PER_RUN`` calls
-    and records an estimated token cost for the request/response pair.
+    Delegates to ``erudios.agent.tavily.search`` which handles budgeting,
+    caching, and logging.  The result is a list of result dictionaries
+    (title, url, ...).  Token usage is accounted for.
     """
-    if _tavily_budget_remaining() <= 0:
-        raise BudgetExceededError("Tavily search budget exhausted for this run")
+    from .tavily import search
 
-    api_key = os.getenv("TAVILY_API_KEY")
-    if not api_key:
-        raise GuardrailError("TAVILY_API_KEY not set in environment")
-
-    payload = {
-        "api_key": api_key,
-        "query": query,
-        "search_depth": "basic",
-        "max_results": k,
-    }
-
-    with httpx.Client(timeout=10) as client:
-        response = client.post(_TAVILY_ENDPOINT, json=payload)
-    response.raise_for_status()
-    data = response.json()
-    results = data.get("results", [])[:k]
+    results = search(query, max_results=k)
     enforce_budget(estimate_tokens(results))
-    _increment_tavily_counter()
     return results
 
 # ---------------------------------------------------------------------------
@@ -177,7 +141,10 @@ def recommend(
 # ---------------------------------------------------------------------------
 
 def reset_agent_budget() -> None:
-    """Reset both token and Tavily counters for a fresh agent run."""
+    """Reset both token and Tavily budgets for a fresh agent run."""
     reset_budget()
+    from .tavily import reset_budget as _reset_tavily_budget
+    _reset_tavily_budget()
+    # Legacy attribute kept for backward compat with any external callers.
     if hasattr(search_web, "_calls_used"):
         search_web._calls_used = 0
