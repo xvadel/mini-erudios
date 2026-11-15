@@ -1,13 +1,56 @@
 {% extends "base.html" %}
-{% block title %}Trending — erudios{% endblock %}
+{% block title %}Trending ({{ window }}-Day) — erudios{% endblock %}
 {% block content %}
-<h1>Trending <span style="font-size:.85rem;font-weight:400;color:#9ca3af">(stub — real trending scores in M10)</span></h1>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:.75rem">
+  <h1 style="margin:0">Trending Content</h1>
+  <div style="display:flex;gap:.5rem;align-items:center">
+    <span style="font-size:.85rem;color:#6b7280;font-weight:500">Window:</span>
+    <a href="/trending?window=7" class="btn {% if window == 7 %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size:.85rem;padding:.3rem .8rem;text-decoration:none;border-radius:6px">7-Day</a>
+    <a href="/trending?window=30" class="btn {% if window == 30 %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size:.85rem;padding:.3rem .8rem;text-decoration:none;border-radius:6px">30-Day</a>
+  </div>
+</div>
+
+<p style="font-size:.9rem;color:#4b5563;margin-bottom:1.5rem">
+  Popular and fast-rising documents ranked by time-decayed engagement over the <strong>last {{ window }} days</strong> (half-life = 3.0 days).
+</p>
+
+{% if topics %}
+<div class="card" style="margin-bottom:1.5rem;background:#f8fafc;border:1px solid #e2e8f0">
+  <h2 style="font-size:.95rem;color:#334155;margin-bottom:.6rem;font-weight:600">Top Trending Topics ({{ window }}-Day)</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:.5rem">
+    {% for top in topics %}
+    <span class="chip" style="font-size:.8rem;padding:.25rem .75rem;background:#e0e7ff;color:#3730a3;border-radius:14px">
+      #{{ top.topic }} <strong style="margin-left:.3rem;color:#1e1b4b">{{ top.score }}</strong>
+      <span style="font-size:.7rem;color:#6366f1;margin-left:.2rem">({{ top.doc_count }} docs)</span>
+    </span>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<h2 style="font-size:1.15rem;margin-bottom:1rem;color:#1e293b">Trending Documents</h2>
+
 {% for doc in docs %}
 <div class="card">
-  <div class="meta">{{ doc.source }} {% if doc.published_at %}· {{ doc.published_at[:10] }}{% endif %}</div>
-  <h2><a href="/doc/{{ doc.id }}" style="color:#1d4ed8;text-decoration:none">{{ doc.title or "(Untitled)" }}</a></h2>
-  {% if doc.topics %}<div style="margin-top:.4rem">{% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}</div>{% endif %}
+  <div class="meta" style="display:flex;align-items:center;flex-wrap:wrap;gap:.5rem">
+    <span style="background:#fee2e2;color:#991b1b;padding:.15rem .5rem;border-radius:12px;font-weight:600;font-size:.75rem">
+      🔥 Score: {{ doc.trending_score }}
+    </span>
+    <span>{{ doc.source }}</span>
+    {% if doc.published_at %}<span>· {{ doc.published_at[:10] }}</span>{% endif %}
+  </div>
+  <h2 style="margin-top:.4rem">
+    <a href="/doc/{{ doc.id }}" style="color:#1d4ed8;text-decoration:none">{{ doc.title or "(Untitled)" }}</a>
+  </h2>
+  {% if doc.topics %}
+  <div style="margin-top:.4rem">
+    {% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<div class="card">
+  <p style="color:#6b7280">No trending activity recorded in the last {{ window }} days.</p>
 </div>
 {% endfor %}
 {% endblock %}
-

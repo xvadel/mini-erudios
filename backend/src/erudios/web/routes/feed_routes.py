@@ -628,7 +628,7 @@ async def unmute_topic_route(
 
 
 # ---------------------------------------------------------------------------
-# Trending (stub)
+# Trending (S4 / M9)
 # ---------------------------------------------------------------------------
 
 @router.get("/trending", response_class=HTMLResponse)
@@ -637,19 +637,44 @@ async def trending_page(
     user: dict = Depends(require_user),
 ) -> HTMLResponse:
     _ensure_corpus_loaded()
-    # Stub: show 20 most recent docs until M10 implements the real trending score
-    docs = repo.list_docs(limit=20, order_by="fetched_at DESC")
-    docs_list = []
-    for row in docs:
-        d = dict(row)
-        if isinstance(d.get("topics"), str):
-            try:
-                d["topics"] = json.loads(d["topics"])
-            except (json.JSONDecodeError, TypeError):
-                d["topics"] = []
-        docs_list.append(d)
-    return templates.TemplateResponse(
+    from erudios.analytics.trending import get_trending  # noqa: PLC0415
+    from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
+
+    # Determine window (7-day vs 30-day)
+    qparams = request.query_params
+    raw_window = qparams.get("window") or qparams.get("days") or "7"
+    try:
+        window_days = int(raw_window)
+        if window_days not in (7, 30):
+            window_days = 7
+    except ValueError:
+        window_days = 7
+
+    # Optional reference time
+    explicit_now_str = qparams.get("now")
+    parsed_now = None
+    if explicit_now_str:
+        parsed_now = _parse_iso_ts(explicit_now_str)
+    elif request.headers.get("X-Sim-Time"):
+        parsed_now = _parse_iso_ts(resolve_ts(request))
+
+    trending_docs, trending_topics = get_trending(
+        window_days=window_days,
+        now=parsed_now,
+        limit=20,
+    )
+
+    csrf = get_or_create_csrf_token(request)
+    resp = templates.TemplateResponse(
         request=request,
         name="trending.html",
-        context={"user": user, "docs": docs_list},
+        context={
+            "user": user,
+            "docs": trending_docs,
+            "topics": trending_topics,
+            "window": window_days,
+            "csrf_token": csrf,
+        },
     )
+    set_csrf_cookie(resp, csrf)
+    return resp
