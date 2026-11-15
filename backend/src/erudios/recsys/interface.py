@@ -40,6 +40,7 @@ class RecencyBaseline:
         k: int = 20,
         shelf: str = "recent",
         exclude_seen: bool = True,
+        constraints: list[Any] | None = None,
     ) -> list[dict[str, Any]]:
         from erudios.db import repo  # local to avoid circular import at module level
         from erudios.recsys.cb import INTERACTION_EVENT_TYPES
@@ -72,6 +73,8 @@ class RecencyBaseline:
             if muted_topics and d.get("topics"):
                 if set(d["topics"]).issubset(muted_topics):
                     continue
+            if constraints and not all(c(d) for c in constraints):
+                continue
             result.append(d)
             if len(result) >= k:
                 break
@@ -100,6 +103,7 @@ class ContentBasedRecommender:
         user_id: int,
         k: int = 20,
         now: Any | None = None,
+        constraints: list[Any] | None = None,
     ) -> list[dict[str, Any]]:
         from erudios.db import repo
         from erudios.recsys.cb import INTERACTION_EVENT_TYPES, recommend_cb
@@ -111,12 +115,25 @@ class ContentBasedRecommender:
         )
 
         if interaction_count >= self.interaction_threshold:
-            cb_recs = recommend_cb(user_id=user_id, k=k, exclude_seen=True, shelf="for_you", now=now)
+            cb_recs = recommend_cb(
+                user_id=user_id,
+                k=k,
+                exclude_seen=True,
+                shelf="for_you",
+                now=now,
+                constraints=constraints,
+            )
             if cb_recs:
                 return cb_recs
 
         # Fallback to recency baseline with shelf='recent'
-        return self._recency.recommend(user_id=user_id, k=k, shelf="recent", exclude_seen=True)
+        return self._recency.recommend(
+            user_id=user_id,
+            k=k,
+            shelf="recent",
+            exclude_seen=True,
+            constraints=constraints,
+        )
 
 
 def make_recommender() -> Recommender:

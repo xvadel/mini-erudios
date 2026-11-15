@@ -2,6 +2,52 @@
 {% block title %}Feed — erudios{% endblock %}
 {% block content %}
 <h1>Your Feed</h1>
+
+<div class="card filter-panel" style="margin-bottom:1.25rem;background:#fafafa;border:1px solid #e2e8f0">
+  <div style="font-weight:600;font-size:.95rem;margin-bottom:.5rem;color:#334155;display:flex;align-items:center;justify-content:space-between">
+    <span>Filter Feed (Knowledge-Based Constraint Cascade)</span>
+    {% if active_filters %}
+    <a href="/feed" style="font-size:.8rem;color:#dc2626;text-decoration:none;font-weight:500">Reset Filters</a>
+    {% endif %}
+  </div>
+  <form method="get" action="/feed" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));gap:.6rem;align-items:end">
+    <div>
+      <label style="font-size:.75rem;color:#475569">Doc Type</label>
+      <select name="filter_type" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+        <option value="">All Types</option>
+        <option value="article" {% if active_filters.get('filter_type') == 'article' %}selected{% endif %}>Article</option>
+        <option value="docs" {% if active_filters.get('filter_type') == 'docs' %}selected{% endif %}>Docs</option>
+        <option value="repo" {% if active_filters.get('filter_type') == 'repo' %}selected{% endif %}>Repo</option>
+        <option value="paper" {% if active_filters.get('filter_type') == 'paper' %}selected{% endif %}>Paper</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-size:.75rem;color:#475569">Source</label>
+      <input type="text" name="filter_source" placeholder="e.g. arXiv" value="{{ active_filters.get('filter_source', '') }}" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+    </div>
+    <div>
+      <label style="font-size:.75rem;color:#475569">Topic</label>
+      <select name="filter_topic" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+        <option value="">All Topics</option>
+        {% for t in taxonomy %}
+        <option value="{{ t.name }}" {% if active_filters.get('filter_topic') == t.name %}selected{% endif %}>{{ t.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label style="font-size:.75rem;color:#475569">Max Reading Min</label>
+      <input type="number" step="any" min="0" name="filter_max_minutes" placeholder="e.g. 5" value="{{ active_filters.get('filter_max_minutes', '') }}" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+    </div>
+    <div>
+      <label style="font-size:.75rem;color:#475569">Recency (Days)</label>
+      <input type="number" step="any" min="0" name="filter_recency_days" placeholder="e.g. 30" value="{{ active_filters.get('filter_recency_days', '') }}" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+    </div>
+    <div>
+      <button type="submit" class="btn btn-primary" style="width:100%;font-size:.85rem;padding:.35rem .7rem;margin-top:.15rem">Filter</button>
+    </div>
+  </form>
+</div>
+
 {% for doc in docs %}
 <div class="card" id="card-{{ doc.id }}">
   <div class="meta" style="display:flex;align-items:center;flex-wrap:wrap;gap:.3rem">
@@ -43,7 +89,21 @@
   </div>
 </div>
 {% else %}
-{% if all_muted %}
+{% if minimal_conflict %}
+<div class="card conflict-card" style="border-left:4px solid #f59e0b;background:#fffbeb;padding:1.2rem">
+  <h2 style="font-size:1.05rem;color:#b45309;margin-bottom:.4rem">No documents match all selected filters</h2>
+  <p style="color:#92400e;font-size:.88rem;margin-bottom:.75rem;line-height:1.4">
+    <strong>QuickXPlain Conflict Explanation:</strong> The following minimal subset of constraints is mutually unsatisfiable across the corpus. Removing any single constraint below will restore matching documents:
+  </p>
+  <div style="display:flex;flex-wrap:wrap;gap:.5rem">
+    {% for item in minimal_conflict %}
+    <a href="{{ item.repair_url }}" class="btn btn-secondary repair-btn" style="background:#fef3c7;border:1px solid #d97706;color:#92400e;text-decoration:none;font-size:.85rem;padding:.35rem .75rem;border-radius:6px;font-weight:500">
+      Repair: Remove "{{ item.name }}"
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% elif all_muted %}
 <div class="card" style="border-left:4px solid #ef4444;background:#fff5f5">
   <h2 style="font-size:1.05rem;color:#b91c1c;margin-bottom:.3rem">All unread documents are currently muted</h2>
   <p style="color:#7f1d1d;font-size:.9rem">Every remaining document in your feed matches your muted topics list. Visit <a href="/interests" style="color:#b91c1c;font-weight:600;text-decoration:underline">My Interests</a> to unmute topics and restore recommendations.</p>
@@ -64,4 +124,3 @@ function toggleWhy(id) {
 }
 </script>
 {% endblock %}
-

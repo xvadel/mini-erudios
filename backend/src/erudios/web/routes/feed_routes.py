@@ -149,7 +149,98 @@ async def feed(
     from erudios.recsys.explain import explain  # noqa: PLC0415
 
     parsed_now = _parse_iso_ts(ts)
-    docs = recommender.recommend(user["id"], k=20, now=parsed_now)
+
+    # Knowledge-based filter constraints (KB -> CB cascade)
+    from urllib.parse import urlencode  # noqa: PLC0415
+
+    from erudios.recsys.kb import (  # noqa: PLC0415
+        Constraint,
+        filter_docs,
+        max_reading_minutes_constraint,
+        recency_window_constraint,
+        source_constraint,
+        topic_include_constraint,
+        type_constraint,
+    )
+    from erudios.recsys.quickxplain import quickxplain  # noqa: PLC0415
+
+    qparams = request.query_params
+    filter_type = qparams.get("filter_type", "").strip()
+    filter_source = qparams.get("filter_source", "").strip()
+    filter_topic = qparams.get("filter_topic", "").strip()
+    filter_max_minutes_raw = qparams.get("filter_max_minutes", "").strip()
+    filter_recency_days_raw = qparams.get("filter_recency_days", "").strip()
+
+    active_constraints: list[Constraint] = []
+    active_filters: dict[str, Any] = {}
+
+    if filter_type:
+        active_constraints.append(type_constraint(filter_type))
+        active_filters["filter_type"] = filter_type
+    if filter_source:
+        active_constraints.append(source_constraint(filter_source))
+        active_filters["filter_source"] = filter_source
+    if filter_topic:
+        active_constraints.append(topic_include_constraint(filter_topic))
+        active_filters["filter_topic"] = filter_topic
+    if filter_max_minutes_raw:
+        try:
+            m = float(filter_max_minutes_raw)
+            active_constraints.append(max_reading_minutes_constraint(m))
+            active_filters["filter_max_minutes"] = m
+        except ValueError:
+            pass
+    if filter_recency_days_raw:
+        try:
+            d = float(filter_recency_days_raw)
+            active_constraints.append(recency_window_constraint(d, now=parsed_now))
+            active_filters["filter_recency_days"] = d
+        except ValueError:
+            pass
+
+    docs = recommender.recommend(
+        user["id"], k=20, now=parsed_now, constraints=active_constraints or None
+    )
+
+    minimal_conflict: list[dict[str, str]] = []
+    if active_constraints and not docs:
+        all_corpus_rows = repo.list_docs(limit=5000)
+        corpus_dicts = []
+        for r in all_corpus_rows:
+            cd = dict(r)
+            if isinstance(cd.get("topics"), str):
+                try:
+                    cd["topics"] = json.loads(cd["topics"])
+                except Exception:
+                    cd["topics"] = []
+            corpus_dicts.append(cd)
+
+        def _is_consistent(subset: list[Constraint]) -> bool:
+            return len(filter_docs(corpus_dicts, subset)) > 0
+
+        conflict_subset = quickxplain(active_constraints, _is_consistent)
+        for c in conflict_subset:
+            param_to_remove = ""
+            if c.name.startswith("type =="):
+                param_to_remove = "filter_type"
+            elif c.name.startswith("source =="):
+                param_to_remove = "filter_source"
+            elif c.name.startswith("includes topic"):
+                param_to_remove = "filter_topic"
+            elif c.name.startswith("reading time <="):
+                param_to_remove = "filter_max_minutes"
+            elif c.name.startswith("published within"):
+                param_to_remove = "filter_recency_days"
+
+            new_qp = dict(qparams)
+            new_qp.pop(param_to_remove, None)
+            repair_url = f"/feed?{urlencode(new_qp)}" if new_qp else "/feed"
+
+            minimal_conflict.append({
+                "name": c.name,
+                "param_key": param_to_remove,
+                "repair_url": repair_url,
+            })
 
     # Attach structured explanation to each doc
     for doc in docs:
@@ -170,7 +261,7 @@ async def feed(
         )
 
     all_muted = False
-    if not docs:
+    if not docs and not active_constraints:
         muted_topics = repo.get_muted_topics(user["id"])
         if muted_topics:
             from erudios.recsys.cb import INTERACTION_EVENT_TYPES  # noqa: PLC0415
@@ -200,6 +291,9 @@ async def feed(
             "user": user,
             "docs": docs,
             "all_muted": all_muted,
+            "minimal_conflict": minimal_conflict,
+            "active_filters": active_filters,
+            "taxonomy": _load_taxonomy(),
             "csrf_token": csrf,
             "request_id": request_id,
         },

@@ -565,6 +565,7 @@ def recommend_cb(
     exclude_seen: bool = True,
     shelf: str = "for_you",
     now: datetime | None = None,
+    constraints: list[Any] | None = None,
 ) -> list[dict[str, Any]]:
     """
     Generate content-based recommendations for user_id using the global TF-IDF index.
@@ -701,6 +702,22 @@ def recommend_cb(
                     pass
             unmuted_candidate_ids.append(did)
         candidate_ids = unmuted_candidate_ids
+
+    # Knowledge-based constraint filtering (KB -> CB cascade)
+    if constraints:
+        valid_candidates = []
+        for did in candidate_ids:
+            row = repo.get_doc(did)
+            if row:
+                d = dict(row)
+                if isinstance(d.get("topics"), str):
+                    try:
+                        d["topics"] = json.loads(d["topics"])
+                    except Exception:
+                        d["topics"] = []
+                if all(c(d) for c in constraints):
+                    valid_candidates.append(did)
+        candidate_ids = valid_candidates
 
     if not candidate_ids:
         return []
