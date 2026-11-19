@@ -46,6 +46,12 @@ def render_explanation(explanation: dict[str, Any]) -> str:
     shelf = explanation.get("shelf", "recent")
     similar_docs = explanation.get("similar_read_docs", [])
     shared_terms = explanation.get("shared_terms", [])
+    reason = explanation.get("reason")
+
+    if shelf == "for_you_topics":
+        if reason:
+            return f"Recommended on the For You (Topics) shelf because it {reason}."
+        return f"Recommended on the For You (Topics) shelf based on your onboarding topics from {source}."
 
     if shelf == "recent" or (not similar_docs and not shared_terms):
         return (

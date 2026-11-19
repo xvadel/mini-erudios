@@ -16,9 +16,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from erudios.llm.client import load_dotenv
 from erudios.web.routes.auth_routes import router as auth_router
 from erudios.web.routes.feed_routes import _ensure_corpus_loaded
 from erudios.web.routes.feed_routes import router as feed_router
+
+load_dotenv()
 
 
 @asynccontextmanager

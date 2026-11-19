@@ -247,6 +247,10 @@ async def feed(
         doc["explanation"] = explain(
             user["id"], doc["id"], now=parsed_now, shelf=doc.get("shelf")
         )
+        if doc.get("reason"):
+            doc["explanation"]["reason"] = doc["reason"]
+            if doc.get("shelf") == "for_you_topics":
+                doc["explanation"]["text"] = f"Recommended on the For You (Topics) shelf because it {doc['reason']}."
 
     # Log impressions
     for rank, doc in enumerate(docs, start=1):
@@ -755,30 +759,40 @@ async def chat_page(
     _ensure_corpus_loaded()
     csrf = get_or_create_csrf_token(request)
     qparams = request.query_params
-    query = qparams.get("q", "").strip()
+    query = qparams.get("q", "").strip() or qparams.get("query", "").strip()
 
     recommendations = []
-    if query:
-        from erudios.agent.tools import recommend  # noqa: PLC0415
-
-        try:
-            ts = resolve_ts(request)
-            from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
-            recs = recommend(user_id=user["id"], k=5, now=_parse_iso_ts(ts))
-            recommendations = recs
-        except Exception:
-            recommendations = []
-
-    # Read latest trace file if available
-    trace_dir = Path(__file__).resolve().parents[5] / "logs" / "agent_traces"
+    ingested_docs = []
+    error_msg = None
     trace_json = ""
-    if trace_dir.exists():
-        traces = sorted(trace_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
-        if traces:
+
+    if query:
+        from erudios.agent.loop import run_agent_loop  # noqa: PLC0415
+        from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
+
+        ts = resolve_ts(request)
+        loop_res = run_agent_loop(user_id=user["id"], now=_parse_iso_ts(ts), query=query)
+        recommendations = loop_res.get("recommendations", [])
+        ingested_docs = loop_res.get("ingested_docs", [])
+        error_msg = loop_res.get("error")
+
+        trace_file = loop_res.get("trace_file")
+        if trace_file and Path(trace_file).exists():
             try:
-                trace_json = traces[0].read_text(encoding="utf-8")
+                trace_json = Path(trace_file).read_text(encoding="utf-8")
             except Exception:
                 trace_json = ""
+
+    # Read latest trace file if available and none loaded from current run
+    if not trace_json:
+        trace_dir = Path(__file__).resolve().parents[5] / "logs" / "agent_traces"
+        if trace_dir.exists():
+            traces = sorted(trace_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if traces:
+                try:
+                    trace_json = traces[0].read_text(encoding="utf-8")
+                except Exception:
+                    trace_json = ""
 
     resp = templates.TemplateResponse(
         request=request,
@@ -787,9 +801,161 @@ async def chat_page(
             "user": user,
             "query": query,
             "recommendations": recommendations,
+            "ingested_docs": ingested_docs,
+            "error": error_msg,
             "trace_json": trace_json,
             "csrf_token": csrf,
             "current_page": "chat",
+        },
+    )
+    set_csrf_cookie(resp, csrf)
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# Search (P2)
+# ---------------------------------------------------------------------------
+
+@router.get("/search", response_class=HTMLResponse)
+async def search_page(
+    request: Request,
+    user: dict = Depends(require_user),
+) -> HTMLResponse:
+    _ensure_corpus_loaded()
+    csrf = get_or_create_csrf_token(request)
+    qparams = request.query_params
+    query = qparams.get("q", "").strip() or qparams.get("query", "").strip()
+
+    # Active filters (reusing knowledge-based predicates)
+    from urllib.parse import urlencode  # noqa: PLC0415
+
+    from erudios.recsys.kb import (  # noqa: PLC0415
+        Constraint,
+        max_reading_minutes_constraint,
+        recency_window_constraint,
+        source_constraint,
+        topic_exclude_constraint,
+        topic_include_constraint,
+        type_constraint,
+    )
+
+    active_constraints: list[Constraint] = []
+    active_filters: list[dict[str, str]] = []
+
+    filter_type = qparams.get("filter_type")
+    if filter_type:
+        active_constraints.append(type_constraint(filter_type))
+        active_filters.append({"key": "filter_type", "label": f"Type: {filter_type}"})
+
+    filter_source = qparams.get("filter_source")
+    if filter_source:
+        active_constraints.append(source_constraint(filter_source))
+        active_filters.append({"key": "filter_source", "label": f"Source: {filter_source}"})
+
+    filter_recency_days = qparams.get("filter_recency_days")
+    if filter_recency_days:
+        try:
+            days = int(filter_recency_days)
+            active_constraints.append(recency_window_constraint(days))
+            active_filters.append({"key": "filter_recency_days", "label": f"Within {days}d"})
+        except ValueError:
+            pass
+
+    filter_max_minutes = qparams.get("filter_max_minutes")
+    if filter_max_minutes:
+        try:
+            mins = int(filter_max_minutes)
+            active_constraints.append(max_reading_minutes_constraint(mins))
+            active_filters.append({"key": "filter_max_minutes", "label": f"≤ {mins} min"})
+        except ValueError:
+            pass
+
+    filter_topic_include = qparams.get("filter_topic_include")
+    if filter_topic_include:
+        active_constraints.append(topic_include_constraint(filter_topic_include))
+        active_filters.append({"key": "filter_topic_include", "label": f"+{filter_topic_include}"})
+
+    filter_topic_exclude = qparams.get("filter_topic_exclude")
+    if filter_topic_exclude:
+        active_constraints.append(topic_exclude_constraint(filter_topic_exclude))
+        active_filters.append({"key": "filter_topic_exclude", "label": f"-{filter_topic_exclude}"})
+
+    for f in active_filters:
+        new_qp = dict(qparams)
+        new_qp.pop(f["key"], None)
+        f["remove_url"] = f"/search?{urlencode(new_qp)}" if new_qp else "/search"
+
+    empty_query = not bool(query)
+    no_results = False
+    docs: list[dict[str, Any]] = []
+
+    if query:
+        import numpy as np  # noqa: PLC0415
+
+        from erudios.recsys.cb import get_global_index  # noqa: PLC0415
+
+        index = get_global_index()
+        scored_docs: list[tuple[str, float]] = []
+
+        if index is not None and len(index.doc_ids) > 0:
+            q_vec = index.transform([query])[0]
+            if np.linalg.norm(q_vec) > 1e-12:
+                scores = index.doc_matrix.dot(q_vec)
+                top_indices = np.argsort(-scores)
+                for idx in top_indices:
+                    sc = float(scores[idx])
+                    if sc > 1e-6:
+                        scored_docs.append((index.doc_ids[idx], sc))
+
+        for did, score in scored_docs:
+            row = repo.get_doc(did)
+            if not row:
+                continue
+            d = dict(row)
+            if isinstance(d.get("topics"), str):
+                try:
+                    d["topics"] = json.loads(d["topics"])
+                except Exception:
+                    d["topics"] = []
+            if active_constraints and not all(c(d) for c in active_constraints):
+                continue
+            d["shelf"] = "search"
+            d["search_score"] = f"{score:.2f}"
+            d["explanation"] = {
+                "shelf": "search",
+                "text": f"Matched search query '{query}' with TF-IDF cosine relevance {score:.2f}.",
+            }
+            docs.append(d)
+            if len(docs) >= 30:
+                break
+
+        if not docs:
+            no_results = True
+        else:
+            # Log search event with the query
+            ts = resolve_ts(request)
+            repo.log_event(
+                user_id=user["id"],
+                doc_id=docs[0]["id"],
+                event_type="search",
+                ts=ts,
+                shelf="search",
+                request_id=query,
+            )
+
+    resp = templates.TemplateResponse(
+        request=request,
+        name="search.html",
+        context={
+            "user": user,
+            "query": query,
+            "docs": docs,
+            "empty_query": empty_query,
+            "no_results": no_results,
+            "active_filters": active_filters,
+            "taxonomy": _load_taxonomy(),
+            "csrf_token": csrf,
+            "current_page": "search",
         },
     )
     set_csrf_cookie(resp, csrf)

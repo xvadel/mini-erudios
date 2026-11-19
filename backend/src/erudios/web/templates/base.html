@@ -33,7 +33,7 @@
 </head>
 <body>
 <nav>
-  <span class="brand">📚 erudios</span>
+  <span class="brand"><a href="/" style="color:#f8fafc;text-decoration:none;padding:0">📚 erudios</a></span>
   {% if user %}
     <a href="/feed" class="{% if current_page == 'feed' %}active{% endif %}">Feed</a>
     <a href="/trending" class="{% if current_page == 'trending' %}active{% endif %}">Trending</a>
@@ -41,6 +41,10 @@
     <a href="/interests" class="{% if current_page == 'interests' %}active{% endif %}">My Interests</a>
     <a href="/chat" class="{% if current_page == 'chat' %}active{% endif %}">Chat</a>
     <a href="/saved" class="{% if current_page == 'saved' %}active{% endif %}">Saved</a>
+    <form method="get" action="/search" style="display:flex;align-items:center;margin:0 .5rem;gap:.35rem">
+      <input type="text" name="q" value="{{ query or '' }}" placeholder="Search docs..." style="padding:.25rem .55rem;font-size:.9rem;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin:0;width:150px">
+      <button type="submit" class="btn btn-secondary" style="padding:.25rem .6rem;font-size:.85rem">Search</button>
+    </form>
     <span style="margin-left:auto;font-size:.95rem;color:#94a3b8;font-weight:500">{{ user.username }}</span>
     <form method="post" action="/logout" style="display:inline;margin:0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
@@ -49,6 +53,10 @@
   {% else %}
     <a href="/trending" class="{% if current_page == 'trending' %}active{% endif %}">Trending</a>
     <a href="/analytics" class="{% if current_page == 'analytics' %}active{% endif %}">Analytics</a>
+    <form method="get" action="/search" style="display:flex;align-items:center;margin:0 .5rem;gap:.35rem">
+      <input type="text" name="q" value="{{ query or '' }}" placeholder="Search docs..." style="padding:.25rem .55rem;font-size:.9rem;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin:0;width:150px">
+      <button type="submit" class="btn btn-secondary" style="padding:.25rem .6rem;font-size:.85rem">Search</button>
+    </form>
     <div style="margin-left:auto;display:flex;gap:.75rem">
       <a href="/login" class="{% if current_page == 'login' %}active{% endif %}">Login</a>
       <a href="/signup" class="btn btn-primary" style="padding:.35rem .85rem;font-size:.95rem">Sign up</a>

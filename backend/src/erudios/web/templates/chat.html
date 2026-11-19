@@ -16,25 +16,52 @@
 </div>
 
 {% if query %}
-<div class="card" style="border-left:4px solid #3b82f6;background:#f0fdf4">
-  <h2 style="font-size:1.15rem;color:#15803d;margin-bottom:.4rem">Agent Run Completed</h2>
-  <p style="font-size:.95rem;color:#166534">
-    Executed autonomous loop for query: <strong>"{{ query }}"</strong>.
-  </p>
-  {% if recommendations %}
-  <div style="margin-top:1rem">
-    <h3 style="font-size:1.05rem;margin-bottom:.5rem">Recommended Documents:</h3>
-    <ul style="padding-left:1.5rem;line-height:1.8">
-      {% for rec in recommendations %}
-      <li>
-        <a href="/doc/{{ rec.id }}" style="font-weight:600;color:#2563eb">{{ rec.title or rec.id }}</a>
-        <span class="meta">({{ rec.source or "web" }})</span>
-      </li>
-      {% endfor %}
-    </ul>
+  {% if error %}
+  <div class="card" style="border-left:5px solid #ef4444;background:#fef2f2;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
+    <h2 style="font-size:1.15rem;color:#b91c1c;margin-bottom:.4rem">Agent API Key Notice</h2>
+    <p style="font-size:.95rem;color:#991b1b;margin-bottom:.5rem">
+      <strong>Unable to complete live external web search:</strong> {{ error }}
+    </p>
+    <p class="meta" style="color:#7f1d1d;font-size:.85rem">
+      To enable live external search and ingestion, set <code>TAVILY_API_KEY</code> in your environment or <code>.env</code> file. The agent recorded this attempt in the trace log below.
+    </p>
+  </div>
+  {% else %}
+  <div class="card" style="border-left:5px solid #3b82f6;background:#f0fdf4;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
+    <h2 style="font-size:1.15rem;color:#15803d;margin-bottom:.4rem">Agent Run Completed</h2>
+    <p style="font-size:.95rem;color:#166534">
+      Autonomous search & ingestion completed for query: <strong>"{{ query }}"</strong>.
+    </p>
+
+    {% if ingested_docs %}
+    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #bbf7d0">
+      <h3 style="font-size:1.05rem;color:#166534;margin-bottom:.5rem">🌐 Newly Ingested from Live Web:</h3>
+      <ul style="padding-left:1.5rem;line-height:1.8">
+        {% for ing in ingested_docs %}
+        <li>
+          <a href="/doc/{{ ing.id }}" style="font-weight:700;color:#15803d;text-decoration:underline">{{ ing.title or ing.id }}</a>
+          <span class="meta" style="color:#166534"> — <a href="{{ ing.url }}" target="_blank" rel="noopener" style="color:#047857">{{ ing.url }}</a></span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if recommendations %}
+    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #bbf7d0">
+      <h3 style="font-size:1.05rem;color:#15803d;margin-bottom:.5rem">📚 Matching Technical Documents:</h3>
+      <ul style="padding-left:1.5rem;line-height:1.8">
+        {% for rec in recommendations %}
+        <li>
+          <a href="/doc/{{ rec.id }}" style="font-weight:600;color:#2563eb;text-decoration:none">{{ rec.title or rec.id }}</a>
+          <span class="meta">({{ rec.source or "web" }}{% if rec.score %} · relevance: {{ "%.2f"|format(rec.score) }}{% endif %})</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
   </div>
   {% endif %}
-</div>
 {% endif %}
 
 <div class="card">

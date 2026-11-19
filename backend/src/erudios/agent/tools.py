@@ -73,7 +73,8 @@ def fetch_and_ingest(url: str) -> str:
     validate_url(url)
 
     # 2. Perform the request – streamed to enforce size cap.
-    with httpx.Client(timeout=5, follow_redirects=True) as client:
+    headers = {"User-Agent": "mini-erudios/1.0 (educational-agent; contact@example.com)"}
+    with httpx.Client(timeout=5, follow_redirects=True, headers=headers) as client:
         with client.stream("GET", url) as resp:
             if resp.status_code >= 400:
                 raise GuardrailError(f"HTTP {resp.status_code} fetching {url!r}")

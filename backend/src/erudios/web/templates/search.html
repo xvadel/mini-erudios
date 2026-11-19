@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Search — erudios{% endblock %}
+{% block content %}
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:1rem">
+  <h1 style="margin:0">Search Technical Documentation</h1>
+  {% if query and docs %}
+  <span class="chip" style="font-size:.9rem;background:#dbeafe;color:#1e40af">{{ docs|length }} results</span>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:1.5rem">
+  <form method="get" action="/search" style="display:flex;gap:.75rem">
+    <input type="text" name="q" value="{{ query or '' }}" placeholder="Search technical articles, repos, docs (e.g. LLM, RAG, FastAPI)..." style="margin:0;flex:1" autofocus>
+    <button type="submit" class="btn btn-primary" style="white-space:nowrap">Search</button>
+  </form>
+</div>
+
+{% if empty_query %}
+<div class="card" style="text-align:center;padding:2.5rem 1.5rem">
+  <p style="color:#64748b;font-size:1.05rem">Please enter a search query above to explore documents by TF-IDF relevance.</p>
+</div>
+{% elif no_results %}
+<div class="card" style="border-left:4px solid #f59e0b;background:#fffbeb;padding:1.5rem">
+  <h2 style="font-size:1.1rem;color:#b45309;margin-bottom:.4rem">No documents found</h2>
+  <p style="color:#78350f;font-size:.95rem">
+    No documents found matching "<strong>{{ query }}</strong>". Try searching for broader keywords (e.g. <code>llm</code>, <code>rag</code>, <code>python</code>, <code>fastapi</code>) or relaxing active filters.
+  </p>
+</div>
+{% else %}
+{% for doc in docs %}
+<div class="card" id="card-{{ doc.id }}">
+  <div class="meta" style="display:flex;align-items:center;flex-wrap:wrap;gap:.3rem">
+    <span class="shelf-label">{{ doc.shelf }}</span>
+    {% if doc.search_score %}<span>&nbsp;·&nbsp;relevance: {{ doc.search_score }}</span>{% endif %}
+    <span>&nbsp;·&nbsp;{{ doc.source }}</span>
+    {% if doc.published_at %}<span>&nbsp;·&nbsp;{{ doc.published_at[:10] }}</span>{% endif %}
+    <span>&nbsp;·&nbsp;{{ doc.word_count }} words</span>
+    <button type="button" class="btn btn-secondary why-btn" onclick="toggleWhy('why-{{ doc.id }}')" style="font-size:.7rem;padding:.15rem .5rem;margin-left:auto;border-radius:12px;cursor:pointer">Why this?</button>
+  </div>
+  <h2><a href="/doc/{{ doc.id }}" style="color:#1d4ed8;text-decoration:none">{{ doc.title or "(Untitled)" }}</a></h2>
+  {% if doc.topics %}
+  <div style="margin-top:.4rem">
+    {% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  <div id="why-{{ doc.id }}" class="why-popover" style="display:none;margin-top:.75rem;padding:.75rem 1rem;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;font-size:.85rem;color:#1e293b">
+    <div style="font-weight:600;margin-bottom:.25rem;color:#0f172a">Match rationale</div>
+    <div class="why-text" style="line-height:1.4">{{ doc.explanation.text if doc.explanation else 'Matched via TF-IDF cosine relevance.' }}</div>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleWhy(id) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  }
+}
+</script>
+{% endblock %}
+

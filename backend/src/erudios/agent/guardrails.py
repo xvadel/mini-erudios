@@ -18,7 +18,7 @@ ALLOWED_DOMAINS: set[str] = {
     "arxiv.org",
     # Add other domains that are safe for the MVP.
 }
-MAX_TOKENS_PER_RUN = 5_000  # Rough upper bound for token usage per loop.
+MAX_TOKENS_PER_RUN = 10_000  # Rough upper bound for token usage per loop.
 MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024  # 2 MiB hard cap.
 DOWNLOAD_TIMEOUT = 5  # seconds
 MIN_WORDS = 200

@@ -289,3 +289,28 @@ def test_feed_route_renders_shelves(client: TestClient):
     r2 = client.get("/feed")
     assert r2.status_code == 200
     assert "for_you" in r2.text
+
+
+def test_cold_start_onboarding_topics_different_feeds(client: TestClient):
+    """Users with < 3 interactions and different onboarding topics get different top feeds."""
+    from erudios.db import repo
+    from erudios.recsys.interface import make_recommender
+
+    _populate_test_corpus()
+    u1_id = _signup(client, "cold_user_1")
+    u2_id = _signup(client, "cold_user_2")
+
+    repo.set_interests(u1_id, ["python", "backend"], source="onboarding")
+    repo.set_interests(u2_id, ["llm", "rag"], source="onboarding")
+
+    recommender = make_recommender()
+    recs_1 = recommender.recommend(u1_id, k=10)
+    recs_2 = recommender.recommend(u2_id, k=10)
+
+    assert len(recs_1) > 0
+    assert len(recs_2) > 0
+    assert any(r["shelf"] == "for_you_topics" for r in recs_1)
+    assert any(r["shelf"] == "for_you_topics" for r in recs_2)
+    # Different onboarding topics must produce different top-10 document rankings
+    assert [r["id"] for r in recs_1] != [r["id"] for r in recs_2]
+

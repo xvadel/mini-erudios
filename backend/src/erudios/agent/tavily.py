@@ -42,6 +42,28 @@ _ENDPOINT = "https://api.tavily.com/search"  # tavily.py:35
 _log_lock = threading.Lock()
 
 
+# ---------------------------------------------------------------------------
+# Human-friendly error messages for Tavily HTTP status codes
+# ---------------------------------------------------------------------------
+_STATUS_MESSAGES: dict[int, str] = {
+    401: "Tavily API key is invalid or expired. Check TAVILY_API_KEY in your .env file.",
+    403: "Tavily API request was forbidden (HTTP 403). The API key may lack permissions.",
+    429: "Tavily rate limit exceeded (HTTP 429). Wait a moment and try again.",
+    432: "Tavily usage limit reached (HTTP 432). Your plan's quota has been exhausted for this period.",
+    433: "Tavily query is too long or malformed (HTTP 433). Shorten the query and retry.",
+}
+
+
+def _friendly_error(status_code: int, body_text: str) -> str:
+    """Return a clear, user-facing error message for a non-200 Tavily response.
+
+    The API key value is never included.
+    """
+    if status_code in _STATUS_MESSAGES:
+        return _STATUS_MESSAGES[status_code]
+    return f"Tavily request failed (HTTP {status_code}): {body_text}"
+
+
 def _ensure_dirs() -> None:
     _CACHE_DIR.mkdir(parents=True, exist_ok=True)
     _QUERIES_LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -154,7 +176,7 @@ def search(
     _current_budget.consume()
 
     # --- Resolve API key – clear error, never logged ---
-    api_key = os.environ.get("TAVILY_API_KEY")
+    api_key = os.environ.get("TAVILY_API_KEY", "").strip().strip("\"'")
     if not api_key:
         raise RuntimeError(
             "TAVILY_API_KEY is not set in the environment. "
@@ -164,15 +186,16 @@ def search(
     # --- HTTP request ---------------------------------------------------------
     # Endpoint : POST https://api.tavily.com/search            (tavily.py:35)
     # Auth     : Authorization: Bearer <key>                   (tavily.py:71)
-    # Params   : query, max_results                            (tavily.py:68-69)
+    # Params   : query, max_results (1–20)                     (tavily.py:68-69)
     # -------------------------------------------------------------------------
+    clamped_max = max(1, min(20, max_results))
     headers = {
-        "Authorization": f"Bearer {api_key}",   # tavily.py:149
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
     payload: dict[str, Any] = {
-        "query": query,          # tavily.py:152
-        "max_results": max_results,  # tavily.py:153
+        "query": query,
+        "max_results": clamped_max,
     }
 
     _append_query_log(query, cache_hit=False)
@@ -183,6 +206,10 @@ def search(
         else:
             resp = httpx.post(_ENDPOINT, json=payload, headers=headers, timeout=30.0)
         resp.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        body_text = exc.response.text[:300] if exc.response and exc.response.text else "(empty)"
+        msg = _friendly_error(exc.response.status_code, body_text)
+        raise RuntimeError(msg) from exc
     except Exception as exc:
         raise RuntimeError(f"Tavily request failed: {exc}") from exc
 

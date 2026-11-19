@@ -104,6 +104,8 @@ def run_checks() -> int:
             ("/interests", 200),
             ("/chat", 200),
             ("/saved", 200),
+            ("/search", 200),
+            ("/search?q=rag", 200),
         ]
 
         for path, expected_status in auth_endpoints:

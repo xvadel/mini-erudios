@@ -182,3 +182,53 @@ def test_second_run_gets_fresh_budget(tmp_path):
     # Still can't go to 4.
     with pytest.raises(RuntimeError, match="budget exceeded"):
         tav.search("run2 query 4", _client=client)
+
+
+
+# ---------------------------------------------------------------------------
+# Test 6 – HTTP 403 returns a clear forbidden message
+# ---------------------------------------------------------------------------
+def test_http_403_returns_clear_message(tmp_path):
+    """A 403 from Tavily must produce a clear RuntimeError, not a raw traceback."""
+    import erudios.agent.tavily as tav
+
+    def handler_403(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            status_code=403,
+            json={"detail": "Forbidden"},
+            headers={"Content-Type": "application/json"},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler_403))
+
+    with pytest.raises(RuntimeError, match="forbidden") as exc_info:
+        tav.search("test 403", _client=client)
+
+    msg = str(exc_info.value)
+    assert "403" in msg
+    # Key must never appear in the error message.
+    assert "tvly-" not in msg
+
+
+# ---------------------------------------------------------------------------
+# Test 7 – HTTP 432 returns a clear usage-limit message
+# ---------------------------------------------------------------------------
+def test_http_432_returns_usage_limit_message(tmp_path):
+    """A 432 from Tavily must produce a clear quota-exhausted message."""
+    import erudios.agent.tavily as tav
+
+    def handler_432(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            status_code=432,
+            json={"detail": "Usage limit exceeded"},
+            headers={"Content-Type": "application/json"},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler_432))
+
+    with pytest.raises(RuntimeError, match="usage limit") as exc_info:
+        tav.search("test 432", _client=client)
+
+    msg = str(exc_info.value)
+    assert "432" in msg
+    assert "tvly-" not in msg
