@@ -25,3 +25,7 @@ logs/
 Thumbs.db
 
 data/labels/.eval_cache.json
+
+data/erudios.db
+data/erudios.db-shm
+data/erudios.db-wal
