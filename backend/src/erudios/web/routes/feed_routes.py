@@ -763,6 +763,7 @@ async def chat_page(
 
     recommendations = []
     ingested_docs = []
+    web_results = []
     error_msg = None
     trace_json = ""
 
@@ -774,6 +775,7 @@ async def chat_page(
         loop_res = run_agent_loop(user_id=user["id"], now=_parse_iso_ts(ts), query=query)
         recommendations = loop_res.get("recommendations", [])
         ingested_docs = loop_res.get("ingested_docs", [])
+        web_results = loop_res.get("web_results", [])
         error_msg = loop_res.get("error")
 
         trace_file = loop_res.get("trace_file")
@@ -802,6 +804,7 @@ async def chat_page(
             "query": query,
             "recommendations": recommendations,
             "ingested_docs": ingested_docs,
+            "web_results": web_results,
             "error": error_msg,
             "trace_json": trace_json,
             "csrf_token": csrf,

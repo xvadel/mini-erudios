@@ -17,25 +17,54 @@
 
 {% if query %}
   {% if error %}
+    {% if "TAVILY_API_KEY" in error or "API key is not set" in error %}
   <div class="card" style="border-left:5px solid #ef4444;background:#fef2f2;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
-    <h2 style="font-size:1.15rem;color:#b91c1c;margin-bottom:.4rem">Agent API Key Notice</h2>
+    <h2 style="font-size:1.15rem;color:#b91c1c;margin-bottom:.4rem">Missing API Key</h2>
     <p style="font-size:.95rem;color:#991b1b;margin-bottom:.5rem">
-      <strong>Unable to complete live external web search:</strong> {{ error }}
+      <strong>TAVILY_API_KEY is not set:</strong> {{ error }}
     </p>
     <p class="meta" style="color:#7f1d1d;font-size:.85rem">
       To enable live external search and ingestion, set <code>TAVILY_API_KEY</code> in your environment or <code>.env</code> file. The agent recorded this attempt in the trace log below.
     </p>
   </div>
-  {% else %}
-  <div class="card" style="border-left:5px solid #3b82f6;background:#f0fdf4;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
-    <h2 style="font-size:1.15rem;color:#15803d;margin-bottom:.4rem">Agent Run Completed</h2>
-    <p style="font-size:.95rem;color:#166534">
-      Autonomous search & ingestion completed for query: <strong>"{{ query }}"</strong>.
+    {% else %}
+  <div class="card" style="border-left:5px solid #f59e0b;background:#fffbeb;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
+    <h2 style="font-size:1.15rem;color:#b45309;margin-bottom:.4rem">Agent Notice</h2>
+    <p style="font-size:.95rem;color:#92400e;margin-bottom:.5rem">
+      {{ error }}
+    </p>
+  </div>
+    {% endif %}
+  {% endif %}
+
+  {% if web_results or recommendations or ingested_docs %}
+  <div class="card" style="border-left:5px solid #3b82f6;background:#f8fafc;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
+    <h2 style="font-size:1.15rem;color:#1e40af;margin-bottom:.4rem">Agent Results</h2>
+    <p style="font-size:.95rem;color:#334155;margin-bottom:1rem">
+      Autonomous search & discovery for query: <strong>"{{ query }}"</strong>.
     </p>
 
+    {% if web_results %}
+    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #e2e8f0">
+      <h3 style="font-size:1.05rem;color:#0f172a;margin-bottom:.5rem">🌐 Found on the web:</h3>
+      <ul style="padding-left:1.5rem;line-height:1.6">
+        {% for web in web_results %}
+        <li style="margin-bottom:.75rem">
+          <a href="{{ web.url }}" target="_blank" rel="noopener" style="font-weight:600;color:#2563eb;text-decoration:none">{{ web.title or web.url }}</a>
+          <br>
+          <span style="font-size:.85rem;color:#64748b">{{ web.url }}</span>
+          {% if web.content %}
+          <p style="margin:.25rem 0 0 0;font-size:.9rem;color:#334155">{{ web.content[:250] }}{% if web.content|length > 250 %}...{% endif %}</p>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
     {% if ingested_docs %}
-    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #bbf7d0">
-      <h3 style="font-size:1.05rem;color:#166534;margin-bottom:.5rem">🌐 Newly Ingested from Live Web:</h3>
+    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #e2e8f0">
+      <h3 style="font-size:1.05rem;color:#166534;margin-bottom:.5rem">📥 Newly Ingested:</h3>
       <ul style="padding-left:1.5rem;line-height:1.8">
         {% for ing in ingested_docs %}
         <li>
@@ -48,8 +77,8 @@
     {% endif %}
 
     {% if recommendations %}
-    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #bbf7d0">
-      <h3 style="font-size:1.05rem;color:#15803d;margin-bottom:.5rem">📚 Matching Technical Documents:</h3>
+    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #e2e8f0">
+      <h3 style="font-size:1.05rem;color:#0f172a;margin-bottom:.5rem">📚 Matching Technical Documents:</h3>
       <ul style="padding-left:1.5rem;line-height:1.8">
         {% for rec in recommendations %}
         <li>

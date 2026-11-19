@@ -128,15 +128,36 @@ def run_agent_loop(
 
             if action == "ingest":
                 if not state.results:
-                    raise GuardrailError("No search results to ingest")
+                    continue
+
+                from urllib.parse import urlparse
+
+                from erudios.agent.guardrails import ALLOWED_DOMAINS
                 from erudios.db import repo  # local import
 
-                ingested = False
-                last_err: Exception | None = None
+                fetch_attempts = 0
                 for res in state.results:
                     url = res.get("url")
                     if not url:
                         continue
+
+                    hostname = urlparse(url).hostname or ""
+
+                    # Domain allow-list check: blocked domains must NOT abort the run
+                    if not any(hostname.endswith(d) for d in ALLOWED_DOMAINS):
+                        state.log_step(
+                            step_type="guardrail",
+                            content={"url": url, "domain": hostname, "reason": f"domain not allowed ({hostname})"},
+                            thinking=f"skipped: domain not allowed ({hostname})",
+                            status="SKIPPED",
+                        )
+                        continue
+
+                    # At most 3 fetch attempts per run
+                    if fetch_attempts >= 3:
+                        break
+
+                    fetch_attempts += 1
                     try:
                         doc_id = fetch_and_ingest(url)
                         doc_row = repo.get_doc(doc_id)
@@ -154,16 +175,18 @@ def run_agent_loop(
                             thinking=f"Fetch result and ingest as plain-text doc: {url}",
                             tool_calls=tool_call,
                         )
-                        ingested = True
-                        break
-                    except (URLPolicyError, ContentTooLargeError, ContentTooSmallError, ContentTypeError, GuardrailError) as gerr:
-                        last_err = gerr
+                        break  # Ingested one allowed document successfully
+                    except Exception as exc:
+                        state.log_step(
+                            step_type="guardrail",
+                            content={"url": url, "domain": hostname, "error": str(exc)},
+                            thinking=f"Fetch attempt failed for {url}: {exc}",
+                            status="FAILED",
+                        )
+                        if fetch_attempts >= 3:
+                            break
                         continue
 
-                if not ingested:
-                    if last_err:
-                        raise last_err
-                    raise GuardrailError("No ingestible URL found in search results")
                 continue
 
             if action == "recommend":
@@ -211,7 +234,9 @@ def run_agent_loop(
                 return {
                     "recommendations": recs,
                     "ingested_docs": state.ingested_docs,
+                    "web_results": state.results,
                     "trace_file": str(state.trace_path),
+                    "error": None,
                 }
 
             # No‑op steps – just log and continue.
@@ -245,6 +270,7 @@ def run_agent_loop(
     return {
         "recommendations": [],
         "ingested_docs": state.ingested_docs,
+        "web_results": state.results,
         "trace_file": str(state.trace_path),
         "error": state.error,
     }
