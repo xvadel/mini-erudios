@@ -1,0 +1,87 @@
+/* Page styles for search.html */
+.search-count-chip {
+  font-size: 0.88rem;
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.search-form-card {
+  margin-bottom: 1.5rem;
+}
+
+.search-form {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.search-form input {
+  margin: 0;
+  flex: 1;
+}
+
+.search-empty-card {
+  text-align: center;
+  padding: 2.5rem 1.5rem;
+}
+
+.search-empty-card p {
+  color: var(--text-muted);
+  font-size: 1.02rem;
+}
+
+.search-none-card {
+  border-left: 4px solid var(--warning-border);
+  background: var(--warning-bg);
+  padding: 1.5rem;
+}
+
+.search-none-card h2 {
+  font-size: 1.1rem;
+  color: #b45309;
+  margin-bottom: 0.4rem;
+}
+
+.search-none-card p {
+  color: #78350f;
+  font-size: 0.95rem;
+}
+
+.search-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.why-btn {
+  font-size: 0.74rem;
+  padding: 0.2rem 0.6rem;
+  margin-left: auto;
+  border-radius: var(--radius-pill);
+}
+
+.why-popover {
+  display: none;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.86rem;
+  color: var(--text-body);
+}
+
+.why-popover.is-open {
+  display: block;
+}
+
+.why-heading {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+  color: var(--text-primary);
+}
+
+.why-text {
+  line-height: 1.45;
+}

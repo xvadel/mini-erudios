@@ -33,7 +33,16 @@ def main() -> None:
         print("ERROR: no docs in DB — run ingestion first.", file=sys.stderr)
         sys.exit(1)
 
+    out = REPO_ROOT / "data" / "tfidf_index.meta.json"
+    prev_version = -1
+    if out.exists():
+        try:
+            prev_version = int(json.loads(out.read_text(encoding="utf-8")).get("version", -1))
+        except (ValueError, TypeError, json.JSONDecodeError):
+            prev_version = -1
+
     idx = build_tfidf(docs)
+    version = max(idx.version, prev_version + 1)
 
     # Fingerprint: sha256 of sorted vocab keys + IDF values (rounded to 6 dp)
     vocab_str = json.dumps(
@@ -44,15 +53,14 @@ def main() -> None:
 
     meta = {
         "frozen_at": datetime.now(UTC).isoformat(),
-        "version": idx.version,
+        "version": version,
         "n_docs": len(idx.doc_ids),
         "vocab_size": len(idx.vocabulary),
         "matrix_shape": list(idx.doc_matrix.shape),
         "fingerprint_sha256": fingerprint,
     }
 
-    out = REPO_ROOT / "data" / "tfidf_index.meta.json"
-    out.write_text(json.dumps(meta, indent=2))
+    out.write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     print("=== TF-IDF Index Frozen ===")
     print(f"  Version    : {meta['version']}")

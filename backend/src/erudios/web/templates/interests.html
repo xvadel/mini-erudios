@@ -1,20 +1,21 @@
 {% extends "base.html" %}
 {% block title %}My Interests — erudios{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/interests.css">{% endblock %}
 {% block content %}
 <h1>My Interests</h1>
-<p style="color:#555;margin-bottom:1rem">Scrutable user profile: topics inferred from your reading behaviour and onboarding selections. Muted topics suppress related recommendations.</p>
+<p class="interests-intro">Scrutable user profile: topics inferred from your reading behaviour and onboarding selections. Muted topics suppress related recommendations.</p>
 
 {% if muted_topics %}
-<div class="card" style="border-left:4px solid #ef4444;background:#fff5f5">
-  <h2 style="font-size:1rem;color:#b91c1c;margin-bottom:.4rem">Muted Topics (Suppressed from feed)</h2>
-  <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+<div class="card muted-card">
+  <h2 class="muted-card-title">Muted Topics (Suppressed from feed)</h2>
+  <div class="muted-chips">
     {% for topic in muted_topics %}
-    <span class="chip" style="background:#fee2e2;color:#991b1b;padding:.25rem .6rem;display:inline-flex;align-items:center;gap:.3rem">
+    <span class="chip muted-chip">
       {{ topic }}
-      <form method="post" action="/interests/unmute" style="display:inline;margin:0">
+      <form method="post" action="/interests/unmute" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
         <input type="hidden" name="topic" value="{{ topic }}">
-        <button type="submit" style="background:none;border:none;color:#dc2626;cursor:pointer;font-weight:700;padding:0 2px" title="Unmute topic">×</button>
+        <button type="submit" class="chip-remove-btn" title="Unmute topic">×</button>
       </form>
     </span>
     {% endfor %}
@@ -24,36 +25,36 @@
 
 {% if topics %}
 <div class="card">
-  <h2 style="font-size:1.05rem;margin-bottom:.6rem">Inferred & Selected Topics</h2>
-  <table style="width:100%;border-collapse:collapse;font-size:.9rem">
+  <h2>Inferred & Selected Topics</h2>
+  <table class="interests-table">
     <thead>
-      <tr style="text-align:left;color:#6b7280;font-size:.8rem;border-bottom:1px solid #e5e7eb">
-        <th style="padding:.5rem .8rem">Topic</th>
+      <tr>
+        <th>Topic</th>
         <th>Source</th>
         <th>Activity Weight</th>
-        <th style="text-align:right;padding-right:.8rem">Action</th>
+        <th class="col-action">Action</th>
       </tr>
     </thead>
     <tbody>
     {% for item in topics %}
-    <tr style="border-bottom:1px solid #f3f4f6;{% if item.is_muted %}opacity:0.5;background:#fafafa{% endif %}">
-      <td style="padding:.5rem .8rem">
-        <span class="chip" style="{% if item.is_muted %}background:#e2e8f0;color:#64748b;text-decoration:line-through{% endif %}">{{ item.topic }}</span>
+    <tr class="{% if item.is_muted %}is-muted{% endif %}">
+      <td>
+        <span class="chip {% if item.is_muted %}chip-muted{% endif %}">{{ item.topic }}</span>
       </td>
-      <td style="padding:.5rem;color:#6b7280;font-size:.85rem">{{ item.source }}</td>
-      <td style="padding:.5rem;font-weight:500">{{ "%.1f"|format(item.weight) }}</td>
-      <td style="padding:.5rem;text-align:right;padding-right:.8rem">
+      <td class="topic-source">{{ item.source }}</td>
+      <td class="topic-weight">{{ "%.1f"|format(item.weight) }}</td>
+      <td class="col-action">
         {% if item.is_muted %}
-        <form method="post" action="/interests/unmute" style="display:inline;margin:0">
+        <form method="post" action="/interests/unmute" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
           <input type="hidden" name="topic" value="{{ item.topic }}">
-          <button type="submit" class="btn btn-secondary" style="font-size:.75rem;padding:.2rem .6rem">Unmute</button>
+          <button type="submit" class="btn btn-secondary btn-sm">Unmute</button>
         </form>
         {% else %}
-        <form method="post" action="/interests/mute" style="display:inline;margin:0">
+        <form method="post" action="/interests/mute" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
           <input type="hidden" name="topic" value="{{ item.topic }}">
-          <button type="submit" class="btn btn-danger" style="font-size:.75rem;padding:.2rem .6rem">Mute</button>
+          <button type="submit" class="btn btn-danger btn-sm">Mute</button>
         </form>
         {% endif %}
       </td>
@@ -68,12 +69,12 @@
 
 {% if top_terms %}
 <div class="card">
-  <h2 style="font-size:1.05rem;margin-bottom:.4rem">Top Inferred Profile Terms (TF-IDF Space)</h2>
-  <p style="font-size:.85rem;color:#64748b;margin-bottom:.6rem">Terms with highest Rocchio centroid coordinates across your reading history.</p>
-  <div style="display:flex;flex-wrap:wrap;gap:.4rem">
+  <h2>Top Inferred Profile Terms (TF-IDF Space)</h2>
+  <p class="terms-help">Terms with highest Rocchio centroid coordinates across your reading history.</p>
+  <div class="terms-cloud">
     {% for term, weight in top_terms %}
-    <span class="chip" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;padding:.25rem .6rem">
-      <strong>{{ term }}</strong> <span style="color:#94a3b8;font-size:.7rem">({{ "%.3f"|format(weight) }})</span>
+    <span class="chip term-chip">
+      <strong>{{ term }}</strong> <span class="term-weight">({{ "%.3f"|format(weight) }})</span>
     </span>
     {% endfor %}
   </div>

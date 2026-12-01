@@ -1,11 +1,11 @@
 {
-  "frozen_at": "2026-11-14T15:21:02.713563+00:00",
-  "version": 0,
-  "n_docs": 55,
-  "vocab_size": 214,
+  "frozen_at": "2026-12-01T04:54:23.698089+00:00",
+  "version": 1,
+  "n_docs": 219,
+  "vocab_size": 646,
   "matrix_shape": [
-    55,
-    214
+    219,
+    646
   ],
-  "fingerprint_sha256": "0e7a9e31c5bbee8a41a4b247f0be3f22a10b14f8fa726b97ec224d29b2b116ae"
+  "fingerprint_sha256": "67f0dbaa238a4618e4f6aaa5872e7ba9a95e99fba5dd00af4043c1684c21a101"
 }

@@ -18,7 +18,13 @@ from typing import Any, Protocol
 class Recommender(Protocol):
     """Interface every recommender must satisfy."""
 
-    def recommend(self, user_id: int, k: int = 20) -> list[dict[str, Any]]:
+    def recommend(
+        self,
+        user_id: int,
+        k: int = 20,
+        now: Any | None = None,
+        constraints: list[Any] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Return *k* document dicts for *user_id*, each with an added
         'shelf' key (the logical shelf name, e.g. 'recency', 'cb', 'cf').
@@ -98,6 +104,7 @@ class RecencyBaseline:
         self,
         user_id: int,
         k: int = 20,
+        now: Any | None = None,
         shelf: str = "recent",
         exclude_seen: bool = True,
         constraints: list[Any] | None = None,

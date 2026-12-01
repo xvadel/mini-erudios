@@ -6,12 +6,10 @@ Smoke test script for mini-erudios demo readiness:
    - GET /signup -> 200
    - GET /login -> 200
    - GET /trending -> 200
-   - GET /analytics -> 200
 2. Authenticated checks as 'demo_active':
    - POST /login -> 303 (creates session cookie)
    - GET /feed -> 200 (warm profile, for_you shelf present)
    - GET /trending -> 200
-   - GET /analytics -> 200
    - GET /interests -> 200
    - GET /chat -> 200
    - GET /saved -> 200
@@ -54,7 +52,6 @@ def run_checks() -> int:
             ("/signup", 200),
             ("/login", 200),
             ("/trending", 200),
-            ("/analytics", 200),
         ]
 
         print("\n[Anonymous Access]")
@@ -100,7 +97,6 @@ def run_checks() -> int:
         auth_endpoints = [
             ("/feed", 200),
             ("/trending", 200),
-            ("/analytics", 200),
             ("/interests", 200),
             ("/chat", 200),
             ("/saved", 200),

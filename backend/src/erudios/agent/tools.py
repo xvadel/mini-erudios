@@ -16,7 +16,7 @@ hierarchy on violation. The agent loop catches those exceptions and records
 them in the JSONL trace.
 """
 
-import datetime as dt
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -98,7 +98,7 @@ def fetch_and_ingest(url: str) -> str:
     enforce_minimum_words(extracted)
 
     # 8. Store the document (deterministic ID based on URL and timestamp).
-    now_iso = dt.datetime.utcnow().isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     doc_id = f"ingest:{hash(url)}:{now_iso}"
     word_count = len(extracted.split())
     repo.upsert_doc({
@@ -125,12 +125,12 @@ def fetch_and_ingest(url: str) -> str:
 def recommend(
     user_id: int,
     k: int = 10,
-    now: dt.datetime | None = None,
+    now: datetime | None = None,
     constraints: list[Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Recommend documents for *user_id* respecting guardrails."""
     if now is None:
-        now = dt.datetime.utcnow()
+        now = datetime.now(UTC)
     recommender = make_recommender()
     # pyrefly: ignore[unexpected-keyword]
     recs = recommender.recommend(user_id, k=k, now=now, constraints=constraints)

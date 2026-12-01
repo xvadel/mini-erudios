@@ -1,0 +1,119 @@
+/* Page styles for interests.html */
+.interests-intro {
+  color: var(--text-secondary);
+  margin-bottom: 1.15rem;
+  font-size: 0.95rem;
+}
+
+.muted-card {
+  border-left: 4px solid #ef4444;
+  background: var(--danger-bg);
+}
+
+.muted-card-title {
+  font-size: 1rem;
+  color: var(--danger-hover);
+  margin-bottom: 0.5rem;
+}
+
+.muted-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.muted-chip {
+  background: var(--danger-chip-bg);
+  color: var(--danger-chip-text);
+  padding: 0.25rem 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.inline-form {
+  display: inline;
+  margin: 0;
+}
+
+.chip-remove-btn {
+  background: none;
+  border: none;
+  color: var(--danger);
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0 2px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.interests-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.interests-table thead tr {
+  text-align: left;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.interests-table th,
+.interests-table td {
+  padding: 0.55rem 0.75rem;
+}
+
+.interests-table .col-action {
+  text-align: right;
+}
+
+.interests-table tbody tr {
+  border-bottom: 1px solid var(--bg-muted);
+}
+
+.interests-table tbody tr.is-muted {
+  opacity: 0.55;
+  background: var(--bg-subtle);
+}
+
+.chip-muted {
+  background: var(--border-subtle);
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.topic-source {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.topic-weight {
+  font-weight: 600;
+}
+
+.terms-help {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-bottom: 0.65rem;
+}
+
+.terms-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.term-chip {
+  background: var(--bg-muted);
+  color: #334155;
+  border: 1px solid var(--border-strong);
+  padding: 0.25rem 0.65rem;
+}
+
+.term-weight {
+  color: var(--text-light);
+  font-size: 0.74rem;
+}

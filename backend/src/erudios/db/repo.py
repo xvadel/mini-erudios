@@ -371,3 +371,135 @@ def get_muted_topics(user_id: int) -> set[str]:
     ).fetchall()
     return {r["topic"] for r in rows}
 
+
+# ---------------------------------------------------------------------------
+# Conversational RAG Chat helpers
+# ---------------------------------------------------------------------------
+
+
+def create_conversation(
+    user_id: int,
+    title: str = "New Conversation",
+    *,
+    now_iso: str | None = None,
+) -> int:
+    """Create a new chat conversation scoped to *user_id* and return its ID."""
+    ts = now_iso or datetime.now(UTC).isoformat()
+    conn = get_conn()
+    cur = conn.execute(
+        """
+        INSERT INTO chat_conversations (user_id, title, created_at, updated_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (user_id, title[:120] or "New Conversation", ts, ts),
+    )
+    conn.commit()
+    return cur.lastrowid  # type: ignore[return-value]
+
+
+def get_conversation(conversation_id: int, user_id: int) -> sqlite3.Row | None:
+    """Return conversation row only if it belongs to *user_id*."""
+    return get_conn().execute(
+        "SELECT * FROM chat_conversations WHERE id = ? AND user_id = ?",
+        (conversation_id, user_id),
+    ).fetchone()
+
+
+def list_conversations(user_id: int, *, limit: int = 30) -> list[sqlite3.Row]:
+    """Return recent conversations belonging to *user_id* with message counts."""
+    return get_conn().execute(
+        """
+        SELECT c.*,
+               COUNT(m.id) AS message_count,
+               COALESCE((
+                   SELECT content FROM chat_messages m2
+                   WHERE m2.conversation_id = c.id AND m2.user_id = c.user_id
+                   ORDER BY m2.id DESC LIMIT 1
+               ), '') AS last_message
+        FROM chat_conversations c
+        LEFT JOIN chat_messages m ON m.conversation_id = c.id AND m.user_id = c.user_id
+        WHERE c.user_id = ?
+        GROUP BY c.id
+        ORDER BY c.updated_at DESC, c.id DESC
+        LIMIT ?
+        """,
+        (user_id, limit),
+    ).fetchall()
+
+
+def update_conversation_title(
+    conversation_id: int,
+    user_id: int,
+    title: str,
+    *,
+    now_iso: str | None = None,
+) -> None:
+    """Update a conversation's title and updated_at timestamp."""
+    ts = now_iso or datetime.now(UTC).isoformat()
+    conn = get_conn()
+    conn.execute(
+        """
+        UPDATE chat_conversations
+        SET title = ?, updated_at = ?
+        WHERE id = ? AND user_id = ?
+        """,
+        (title[:120] or "New Conversation", ts, conversation_id, user_id),
+    )
+    conn.commit()
+
+
+def add_chat_message(
+    conversation_id: int,
+    user_id: int,
+    role: str,
+    content: str,
+    *,
+    sources: list[dict[str, Any]] | None = None,
+    knowledge_usage: str = "",
+    now_iso: str | None = None,
+) -> int:
+    """Append a message to a user's conversation and touch updated_at."""
+    conv = get_conversation(conversation_id, user_id)
+    if conv is None:
+        raise ValueError(f"Conversation {conversation_id} not found for user {user_id}")
+    ts = now_iso or datetime.now(UTC).isoformat()
+    sources_json = json.dumps(sources or [], ensure_ascii=False)
+    conn = get_conn()
+    cur = conn.execute(
+        """
+        INSERT INTO chat_messages
+            (conversation_id, user_id, role, content, sources_json, knowledge_usage, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (conversation_id, user_id, role, content, sources_json, knowledge_usage, ts),
+    )
+    conn.execute(
+        "UPDATE chat_conversations SET updated_at = ? WHERE id = ? AND user_id = ?",
+        (ts, conversation_id, user_id),
+    )
+    conn.commit()
+    return cur.lastrowid  # type: ignore[return-value]
+
+
+def get_conversation_messages(
+    conversation_id: int,
+    user_id: int,
+    *,
+    limit: int = 50,
+) -> list[sqlite3.Row]:
+    """Return chronological messages for *conversation_id* scoped strictly to *user_id*."""
+    rows = get_conn().execute(
+        """
+        SELECT * FROM (
+            SELECT * FROM chat_messages
+            WHERE conversation_id = ? AND user_id = ?
+            ORDER BY id DESC
+            LIMIT ?
+        )
+        ORDER BY id ASC
+        """,
+        (conversation_id, user_id, limit),
+    ).fetchall()
+    return rows
+
+

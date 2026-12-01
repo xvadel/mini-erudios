@@ -688,68 +688,21 @@ async def trending_page(
 
 
 # ---------------------------------------------------------------------------
-# Analytics (S4 / S5 / Demo)
+# Personalized Conversational RAG Chat (+ Optional Agent Discovery Mode)
 # ---------------------------------------------------------------------------
 
-@router.get("/analytics", response_class=HTMLResponse)
-async def analytics_page(
-    request: Request,
-) -> HTMLResponse:
-    from erudios.web.auth import get_current_user  # noqa: PLC0415
 
-    user = get_current_user(request)
-    csrf = get_or_create_csrf_token(request)
-
-    eval_json_path = Path(__file__).resolve().parents[5] / "reports" / "results.json"
-    eval_rows = []
-    caveat = ""
-
-    if eval_json_path.exists():
+def _format_chat_messages(rows: list[Any]) -> list[dict[str, Any]]:
+    formatted: list[dict[str, Any]] = []
+    for row in rows:
+        d = dict(row)
         try:
-            with eval_json_path.open("r", encoding="utf-8") as f:
-                data = json.load(f)
-            caveat = data.get("header_caveat", "")
-            methods = data.get("methods", {})
+            d["sources"] = json.loads(d.get("sources_json") or "[]")
+        except (json.JSONDecodeError, TypeError):
+            d["sources"] = []
+        formatted.append(d)
+    return formatted
 
-            for name, metrics in methods.items():
-                p5 = metrics.get("precision@5", {})
-                p10 = metrics.get("precision@10", {})
-                ndcg5 = metrics.get("ndcg@5", {})
-                ndcg10 = metrics.get("ndcg@10", {})
-                cov = metrics.get("coverage@10", {})
-                div = metrics.get("diversity@10", {})
-
-                eval_rows.append({
-                    "method": name,
-                    "p5": f"{p5.get('mean', 0.0):.3f} ± {p5.get('std', 0.0):.3f}",
-                    "p10": f"{p10.get('mean', 0.0):.3f} ± {p10.get('std', 0.0):.3f}",
-                    "ndcg5": f"{ndcg5.get('mean', 0.0):.3f} ± {ndcg5.get('std', 0.0):.3f}",
-                    "ndcg10": f"{ndcg10.get('mean', 0.0):.3f} ± {ndcg10.get('std', 0.0):.3f}",
-                    "coverage": f"{cov.get('mean', 0.0):.3f} ± {cov.get('std', 0.0):.3f}",
-                    "ild": f"{div.get('mean', 0.0):.3f} ± {div.get('std', 0.0):.3f}",
-                    "is_cb": (name == "cb_tfidf"),
-                })
-        except Exception:
-            pass
-
-    resp = templates.TemplateResponse(
-        request=request,
-        name="analytics.html",
-        context={
-            "user": user,
-            "eval_rows": eval_rows,
-            "caveat": caveat,
-            "csrf_token": csrf,
-            "current_page": "analytics",
-        },
-    )
-    set_csrf_cookie(resp, csrf)
-    return resp
-
-
-# ---------------------------------------------------------------------------
-# Chat & Agent Timeline
-# ---------------------------------------------------------------------------
 
 @router.get("/chat", response_class=HTMLResponse)
 async def chat_page(
@@ -761,12 +714,7 @@ async def chat_page(
     qparams = request.query_params
     query = qparams.get("q", "").strip() or qparams.get("query", "").strip()
 
-    recommendations = []
-    ingested_docs = []
-    web_results = []
-    error_msg = None
-    trace_json = ""
-
+    # Optional explicit web discovery agent path (preserved separately from normal chat)
     if query:
         from erudios.agent.loop import run_agent_loop  # noqa: PLC0415
         from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
@@ -778,6 +726,7 @@ async def chat_page(
         web_results = loop_res.get("web_results", [])
         error_msg = loop_res.get("error")
 
+        trace_json = ""
         trace_file = loop_res.get("trace_file")
         if trace_file and Path(trace_file).exists():
             try:
@@ -785,34 +734,195 @@ async def chat_page(
             except Exception:
                 trace_json = ""
 
-    # Read latest trace file if available and none loaded from current run
-    if not trace_json:
-        trace_dir = Path(__file__).resolve().parents[5] / "logs" / "agent_traces"
-        if trace_dir.exists():
-            traces = sorted(trace_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
-            if traces:
-                try:
-                    trace_json = traces[0].read_text(encoding="utf-8")
-                except Exception:
-                    trace_json = ""
+        if not trace_json:
+            trace_dir = Path(__file__).resolve().parents[5] / "logs" / "agent_traces"
+            if trace_dir.exists():
+                traces = sorted(
+                    trace_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True
+                )
+                if traces:
+                    try:
+                        trace_json = traces[0].read_text(encoding="utf-8")
+                    except Exception:
+                        trace_json = ""
+
+        resp = templates.TemplateResponse(
+            request=request,
+            name="chat.html",
+            context={
+                "user": user,
+                "agent_mode": True,
+                "query": query,
+                "recommendations": recommendations,
+                "ingested_docs": ingested_docs,
+                "web_results": web_results,
+                "error": error_msg,
+                "trace_json": trace_json,
+                "csrf_token": csrf,
+                "current_page": "chat",
+            },
+        )
+        set_csrf_cookie(resp, csrf)
+        return resp
+
+    # Default mode: Personalized Conversational RAG Assistant
+    conversations = [dict(c) for c in repo.list_conversations(user["id"], limit=30)]
+    active_conv_id: int | None = None
+    raw_conv_id = qparams.get("conversation_id", "").strip()
+    is_new = qparams.get("new", "").strip() == "1"
+
+    if raw_conv_id:
+        try:
+            cid = int(raw_conv_id)
+            if repo.get_conversation(cid, user["id"]) is not None:
+                active_conv_id = cid
+        except ValueError:
+            active_conv_id = None
+    elif conversations and not is_new:
+        active_conv_id = int(conversations[0]["id"])
+
+    messages: list[dict[str, Any]] = []
+    if active_conv_id is not None:
+        messages = _format_chat_messages(
+            repo.get_conversation_messages(active_conv_id, user["id"], limit=50)
+        )
+
+    muted = repo.get_muted_topics(user["id"])
+    user_interests = [
+        str(r["topic"])
+        for r in repo.get_interests(user["id"])
+        if r["topic"] and str(r["topic"]) not in muted
+    ]
+    chat_error = qparams.get("error", "").strip() or None
 
     resp = templates.TemplateResponse(
         request=request,
         name="chat.html",
         context={
             "user": user,
-            "query": query,
-            "recommendations": recommendations,
-            "ingested_docs": ingested_docs,
-            "web_results": web_results,
-            "error": error_msg,
-            "trace_json": trace_json,
+            "agent_mode": False,
+            "conversations": conversations,
+            "active_conversation_id": active_conv_id,
+            "messages": messages,
+            "user_interests": user_interests,
+            "library_doc_count": repo.count_docs(),
+            "error": chat_error,
             "csrf_token": csrf,
             "current_page": "chat",
         },
     )
     set_csrf_cookie(resp, csrf)
     return resp
+
+
+@router.post("/chat/new")
+async def chat_new_conversation(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> RedirectResponse:
+    ts = resolve_ts(request)
+    conv_id = repo.create_conversation(user["id"], title="New Conversation", now_iso=ts)
+    return RedirectResponse(url=f"/chat?conversation_id={conv_id}", status_code=303)
+
+
+@router.post("/chat")
+async def chat_post(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> RedirectResponse:
+    _ensure_corpus_loaded()
+    form = await request.form()
+    message = str(form.get("message", "")).strip()
+    raw_conv_id = str(form.get("conversation_id", "")).strip()
+
+    conv_id: int | None = None
+    if raw_conv_id:
+        try:
+            conv_id = int(raw_conv_id)
+        except ValueError:
+            conv_id = None
+
+    if not message:
+        target = f"/chat?conversation_id={conv_id}" if conv_id else "/chat"
+        return RedirectResponse(url=target, status_code=303)
+
+    from urllib.parse import urlencode  # noqa: PLC0415
+
+    from erudios.rag.service import answer_question  # noqa: PLC0415
+
+    ts = resolve_ts(request)
+    rag_res = answer_question(
+        user_id=user["id"],
+        question=message,
+        conversation_id=conv_id,
+        now_iso=ts,
+    )
+    params: dict[str, Any] = {"conversation_id": rag_res.conversation_id}
+    if not rag_res.ok and rag_res.error:
+        params["error"] = rag_res.error
+    return RedirectResponse(url=f"/chat?{urlencode(params)}", status_code=303)
+
+
+@router.post("/api/chat", response_class=JSONResponse)
+async def api_chat(
+    request: Request,
+    user: dict = Depends(require_user),
+) -> JSONResponse:
+    """Conversational RAG JSON endpoint for interactive chat turns."""
+    _ensure_corpus_loaded()
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Invalid JSON payload."}, status_code=400)
+
+    message = str(body.get("message", "")).strip()
+    if not message:
+        return JSONResponse({"ok": False, "error": "Message must not be empty."}, status_code=400)
+
+    raw_conv_id = body.get("conversation_id")
+    conv_id: int | None = None
+    if raw_conv_id is not None and str(raw_conv_id).strip():
+        try:
+            conv_id = int(raw_conv_id)
+        except (TypeError, ValueError):
+            conv_id = None
+
+    from erudios.rag.service import answer_question  # noqa: PLC0415
+
+    ts = resolve_ts(request)
+    rag_res = answer_question(
+        user_id=user["id"],
+        question=message,
+        conversation_id=conv_id,
+        now_iso=ts,
+    )
+    return JSONResponse(content=rag_res.to_dict())
+
+
+@router.get("/api/chat/conversations", response_class=JSONResponse)
+async def api_list_chat_conversations(
+    user: dict = Depends(require_user),
+) -> JSONResponse:
+    """List saved chat conversations belonging to the current user."""
+    convs = [dict(c) for c in repo.list_conversations(user["id"], limit=50)]
+    return JSONResponse(content={"conversations": convs})
+
+
+@router.get("/api/chat/conversations/{conversation_id}", response_class=JSONResponse)
+async def api_get_chat_conversation(
+    conversation_id: int,
+    user: dict = Depends(require_user),
+) -> JSONResponse:
+    """Recall one stored conversation and its messages for the current user."""
+    conv = repo.get_conversation(conversation_id, user["id"])
+    if conv is None:
+        return JSONResponse({"ok": False, "error": "Conversation not found."}, status_code=404)
+    msgs = _format_chat_messages(
+        repo.get_conversation_messages(conversation_id, user["id"], limit=100)
+    )
+    return JSONResponse(content={"conversation": dict(conv), "messages": msgs})
 
 
 # ---------------------------------------------------------------------------

@@ -14,10 +14,10 @@ No new libraries, embeddings, index changes or external services are used.
 """
 import json
 import math
-# import os  # unused
-import numpy as np
 from collections import defaultdict
 from pathlib import Path
+
+import numpy as np
 
 # --- Configuration ---------------------------------------------------------
 STOP_WORDS = {
@@ -47,7 +47,7 @@ def load_taxonomy_slugs():
 # Helper: load document tags (topic slugs per doc id)
 def load_doc_tags():
     tags = defaultdict(set)
-    with open(TOPIC_TAGS_PATH, "r", encoding="utf-8") as f:
+    with open(TOPIC_TAGS_PATH, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue
@@ -62,8 +62,8 @@ def load_doc_tags():
 def load_tfidf_vectors():
     import pickle
     # The frozen index meta contains path to the actual matrix in the same dir.
-    with open(TFIDF_INDEX_PATH, "r", encoding="utf-8") as f:
-        meta = json.load(f)
+    with open(TFIDF_INDEX_PATH, encoding="utf-8") as f:
+        json.load(f)
     matrix_path = TFIDF_INDEX_PATH.parent / "tfidf_matrix.pkl"
     with open(matrix_path, "rb") as f:
         matrix = pickle.load(f)  # shape (n_docs, vocab)
@@ -72,7 +72,7 @@ def load_tfidf_vectors():
     doc_ids_path = TFIDF_INDEX_PATH.parent / "doc_ids.txt"
     doc_ids = []
     if doc_ids_path.exists():
-        with open(doc_ids_path, "r", encoding="utf-8") as f:
+        with open(doc_ids_path, encoding="utf-8") as f:
             doc_ids = [line.strip() for line in f]
     else:
         # fallback: generate dummy ids
@@ -108,8 +108,6 @@ def query_vector(cleaned: str, vocab_map):
     return vec
 
 def main():
-    from pprint import pprint
-    import numpy as np
     # Load resources
     taxonomy_slugs = load_taxonomy_slugs()
     doc_tags = load_doc_tags()
@@ -118,7 +116,7 @@ def main():
     # For demo we reconstruct from the matrix column names if a file exists.
     vocab_path = TFIDF_INDEX_PATH.parent / "vocab.json"
     if vocab_path.exists():
-        with open(vocab_path, "r", encoding="utf-8") as f:
+        with open(vocab_path, encoding="utf-8") as f:
             vocab_list = json.load(f)
     else:
         # fallback: empty vocab – results will be zero similarity

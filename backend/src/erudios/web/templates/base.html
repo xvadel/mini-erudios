@@ -4,68 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}mini-erudios{% endblock %}</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f8fafc;color:#1e293b;line-height:1.6;font-size:17px}
-  nav{background:#0f172a;color:#f8fafc;padding:.9rem 2rem;display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;box-shadow:0 2px 8px rgba(0,0,0,.15)}
-  nav a{color:#94a3b8;text-decoration:none;font-size:1.05rem;font-weight:500;padding:.3rem .6rem;border-radius:6px;transition:all .15s ease}
-  nav a:hover{color:#fff;background:#1e293b;text-decoration:none}
-  nav a.active{color:#38bdf8;background:#1e293b;font-weight:700}
-  nav .brand{font-weight:800;font-size:1.3rem;color:#f8fafc;margin-right:auto;letter-spacing:-.02em}
-  .container{max-width:1000px;margin:2rem auto;padding:0 1.5rem}
-  .card{background:#fff;border-radius:10px;padding:1.5rem 1.8rem;margin-bottom:1.25rem;box-shadow:0 2px 6px rgba(0,0,0,.06);border:1px solid #e2e8f0}
-  .card h2{font-size:1.25rem;margin-bottom:.35rem;line-height:1.35}
-  .card .meta{font-size:.9rem;color:#64748b;margin-bottom:.6rem}
-  .btn{display:inline-block;padding:.5rem 1.1rem;border-radius:6px;border:none;cursor:pointer;font-size:1rem;font-weight:600;text-decoration:none;transition:opacity .15s}
-  .btn-primary{background:#2563eb;color:#fff}
-  .btn-secondary{background:#e2e8f0;color:#1e293b}
-  .btn-danger{background:#dc2626;color:#fff}
-  .btn:hover{opacity:.9}
-  .chip{display:inline-block;background:#e0e7ff;color:#3730a3;border-radius:14px;padding:.2rem .75rem;font-size:.85rem;margin:.15rem;font-weight:500}
-  form input,form select{width:100%;padding:.55rem .75rem;border:1px solid #cbd5e1;border-radius:6px;font-size:1rem;margin:.3rem 0 .75rem}
-  form label{font-size:.95rem;font-weight:600;color:#334155}
-  .error{color:#dc2626;background:#fef2f2;padding:.6rem 1rem;border-radius:6px;margin:.6rem 0;font-size:.95rem;border:1px solid #fecaca}
-  .shelf-label{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;color:#64748b;font-weight:700}
-  h1{font-size:1.85rem;margin-bottom:1.25rem;color:#0f172a;letter-spacing:-.02em}
-  .badge-sim{display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:.25rem .65rem;border-radius:6px;font-size:.85rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
-</style>
+<link rel="stylesheet" href="/static/css/tokens.css">
+<link rel="stylesheet" href="/static/css/main.css">
 {% block head %}{% endblock %}
 </head>
 <body>
-<nav>
-  <span class="brand"><a href="/" style="color:#f8fafc;text-decoration:none;padding:0">📚 erudios</a></span>
+<nav class="site-nav">
+  <span class="brand"><a href="/">📚 erudios</a></span>
   {% if user %}
-    <a href="/feed" class="{% if current_page == 'feed' %}active{% endif %}">Feed</a>
-    <a href="/trending" class="{% if current_page == 'trending' %}active{% endif %}">Trending</a>
-    <a href="/analytics" class="{% if current_page == 'analytics' %}active{% endif %}">Analytics</a>
-    <a href="/interests" class="{% if current_page == 'interests' %}active{% endif %}">My Interests</a>
-    <a href="/chat" class="{% if current_page == 'chat' %}active{% endif %}">Chat</a>
-    <a href="/saved" class="{% if current_page == 'saved' %}active{% endif %}">Saved</a>
-    <form method="get" action="/search" style="display:flex;align-items:center;margin:0 .5rem;gap:.35rem">
-      <input type="text" name="q" value="{{ query or '' }}" placeholder="Search docs..." style="padding:.25rem .55rem;font-size:.9rem;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin:0;width:150px">
-      <button type="submit" class="btn btn-secondary" style="padding:.25rem .6rem;font-size:.85rem">Search</button>
+    <a href="/feed" class="nav-link {% if current_page == 'feed' %}active{% endif %}">Feed</a>
+    <a href="/trending" class="nav-link {% if current_page == 'trending' %}active{% endif %}">Trending</a>
+    <a href="/interests" class="nav-link {% if current_page == 'interests' %}active{% endif %}">My Interests</a>
+    <a href="/chat" class="nav-link {% if current_page == 'chat' %}active{% endif %}">Chat</a>
+    <a href="/saved" class="nav-link {% if current_page == 'saved' %}active{% endif %}">Saved</a>
+    <form method="get" action="/search" class="nav-search-form">
+      <input type="text" name="q" value="{{ query or '' }}" placeholder="Search docs..." class="nav-search-input">
+      <button type="submit" class="btn btn-secondary btn-sm">Search</button>
     </form>
-    <span style="margin-left:auto;font-size:.95rem;color:#94a3b8;font-weight:500">{{ user.username }}</span>
-    <form method="post" action="/logout" style="display:inline;margin:0">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
-      <button class="btn btn-secondary" style="font-size:.9rem;padding:.35rem .85rem">Logout</button>
-    </form>
+    <div class="nav-user-group">
+      <span class="nav-username">{{ user.username }}</span>
+      <form method="post" action="/logout" class="nav-logout-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+        <button class="btn btn-secondary btn-sm">Logout</button>
+      </form>
+    </div>
   {% else %}
-    <a href="/trending" class="{% if current_page == 'trending' %}active{% endif %}">Trending</a>
-    <a href="/analytics" class="{% if current_page == 'analytics' %}active{% endif %}">Analytics</a>
-    <form method="get" action="/search" style="display:flex;align-items:center;margin:0 .5rem;gap:.35rem">
-      <input type="text" name="q" value="{{ query or '' }}" placeholder="Search docs..." style="padding:.25rem .55rem;font-size:.9rem;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;margin:0;width:150px">
-      <button type="submit" class="btn btn-secondary" style="padding:.25rem .6rem;font-size:.85rem">Search</button>
+    <a href="/trending" class="nav-link {% if current_page == 'trending' %}active{% endif %}">Trending</a>
+    <form method="get" action="/search" class="nav-search-form">
+      <input type="text" name="q" value="{{ query or '' }}" placeholder="Search docs..." class="nav-search-input">
+      <button type="submit" class="btn btn-secondary btn-sm">Search</button>
     </form>
-    <div style="margin-left:auto;display:flex;gap:.75rem">
-      <a href="/login" class="{% if current_page == 'login' %}active{% endif %}">Login</a>
-      <a href="/signup" class="btn btn-primary" style="padding:.35rem .85rem;font-size:.95rem">Sign up</a>
+    <div class="nav-user-group">
+      <a href="/login" class="nav-link {% if current_page == 'login' %}active{% endif %}">Login</a>
+      <a href="/signup" class="btn btn-primary btn-sm">Sign up</a>
     </div>
   {% endif %}
 </nav>
-<div class="container">
+<main class="container">
 {% block content %}{% endblock %}
-</div>
+</main>
 {% block scripts %}{% endblock %}
 </body>
 </html>

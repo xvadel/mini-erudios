@@ -1,0 +1,4 @@
+/* Page styles for saved.html */
+.saved-empty {
+  color: var(--text-secondary);
+}

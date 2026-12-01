@@ -104,3 +104,29 @@ CREATE TABLE IF NOT EXISTS muted_topics (
     PRIMARY KEY (user_id, topic)
 );
 
+-- -------------------------------------------------------------------------
+-- Conversational RAG Chat sessions & messages
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS chat_conversations (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title           TEXT    NOT NULL DEFAULT 'New Conversation',
+    created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role            TEXT    NOT NULL CHECK(role IN ('user', 'assistant')),
+    content         TEXT    NOT NULL,
+    sources_json    TEXT    NOT NULL DEFAULT '[]',
+    knowledge_usage TEXT    NOT NULL DEFAULT '',
+    created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_conv_user ON chat_conversations(user_id, updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_msg_conv  ON chat_messages(conversation_id, id ASC);
+
+

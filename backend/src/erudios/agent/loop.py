@@ -11,8 +11,8 @@ hard‑coded to satisfy the MVP without additional configuration.  A more
 flexible decision engine can replace ``_next_action`` later.
 """
 
-import datetime as dt
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -42,9 +42,9 @@ TRACE_DIR.mkdir(parents=True, exist_ok=True)
 # Minimal state for the loop – enough for the MVP.
 # ---------------------------------------------------------------------------
 class LoopState:
-    def __init__(self, user_id: int, now: dt.datetime | None = None, query: str | None = None):
+    def __init__(self, user_id: int, now: datetime | None = None, query: str | None = None):
         self.user_id = user_id
-        self.now = now or dt.datetime.utcnow()
+        self.now = now or datetime.now(UTC)
         self.query = query
         self.step = 0
         self.trace_path = TRACE_DIR / f"trace_{self.now.isoformat().replace(':', '-')}.jsonl"
@@ -61,7 +61,7 @@ class LoopState:
             "content": content,
             "thinking": thinking,
             "tool_calls": tool_calls or [],
-            "timestamp": dt.datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
         with self.trace_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -91,7 +91,7 @@ def _next_action(state: LoopState) -> str:
 # ---------------------------------------------------------------------------
 def run_agent_loop(
     user_id: int,
-    now: dt.datetime | None = None,
+    now: datetime | None = None,
     query: str | None = None,
 ) -> dict[str, Any]:
     """Execute the deterministic agent loop.

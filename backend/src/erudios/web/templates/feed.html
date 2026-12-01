@@ -1,19 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Feed — erudios{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/feed.css">{% endblock %}
 {% block content %}
 <h1>Your Feed</h1>
 
-<div class="card filter-panel" style="margin-bottom:1.25rem;background:#fafafa;border:1px solid #e2e8f0">
-  <div style="font-weight:600;font-size:.95rem;margin-bottom:.5rem;color:#334155;display:flex;align-items:center;justify-content:space-between">
+<div class="card filter-panel">
+  <div class="filter-header">
     <span>Filter Feed (Knowledge-Based Constraint Cascade)</span>
     {% if active_filters %}
-    <a href="/feed" style="font-size:.8rem;color:#dc2626;text-decoration:none;font-weight:500">Reset Filters</a>
+    <a href="/feed" class="filter-reset-link">Reset Filters</a>
     {% endif %}
   </div>
-  <form method="get" action="/feed" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));gap:.6rem;align-items:end">
+  <form method="get" action="/feed" class="filter-grid">
     <div>
-      <label style="font-size:.75rem;color:#475569">Doc Type</label>
-      <select name="filter_type" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+      <label>Doc Type</label>
+      <select name="filter_type">
         <option value="">All Types</option>
         <option value="article" {% if active_filters.get('filter_type') == 'article' %}selected{% endif %}>Article</option>
         <option value="docs" {% if active_filters.get('filter_type') == 'docs' %}selected{% endif %}>Docs</option>
@@ -22,12 +23,12 @@
       </select>
     </div>
     <div>
-      <label style="font-size:.75rem;color:#475569">Source</label>
-      <input type="text" name="filter_source" placeholder="e.g. arXiv" value="{{ active_filters.get('filter_source', '') }}" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+      <label>Source</label>
+      <input type="text" name="filter_source" placeholder="e.g. arXiv" value="{{ active_filters.get('filter_source', '') }}">
     </div>
     <div>
-      <label style="font-size:.75rem;color:#475569">Topic</label>
-      <select name="filter_topic" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+      <label>Topic</label>
+      <select name="filter_topic">
         <option value="">All Topics</option>
         {% for t in taxonomy %}
         <option value="{{ t.name }}" {% if active_filters.get('filter_topic') == t.name %}selected{% endif %}>{{ t.name }}</option>
@@ -35,53 +36,53 @@
       </select>
     </div>
     <div>
-      <label style="font-size:.75rem;color:#475569">Max Reading Min</label>
-      <input type="number" step="any" min="0" name="filter_max_minutes" placeholder="e.g. 5" value="{{ active_filters.get('filter_max_minutes', '') }}" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+      <label>Max Reading Min</label>
+      <input type="number" step="any" min="0" name="filter_max_minutes" placeholder="e.g. 5" value="{{ active_filters.get('filter_max_minutes', '') }}">
     </div>
     <div>
-      <label style="font-size:.75rem;color:#475569">Recency (Days)</label>
-      <input type="number" step="any" min="0" name="filter_recency_days" placeholder="e.g. 30" value="{{ active_filters.get('filter_recency_days', '') }}" style="margin:.15rem 0 0;font-size:.85rem;padding:.3rem .5rem">
+      <label>Recency (Days)</label>
+      <input type="number" step="any" min="0" name="filter_recency_days" placeholder="e.g. 30" value="{{ active_filters.get('filter_recency_days', '') }}">
     </div>
     <div>
-      <button type="submit" class="btn btn-primary" style="width:100%;font-size:.85rem;padding:.35rem .7rem;margin-top:.15rem">Filter</button>
+      <button type="submit" class="btn btn-primary filter-submit-btn">Filter</button>
     </div>
   </form>
 </div>
 
 {% for doc in docs %}
 <div class="card" id="card-{{ doc.id }}">
-  <div class="meta" style="display:flex;align-items:center;flex-wrap:wrap;gap:.3rem">
+  <div class="meta doc-meta-bar">
     <span class="shelf-label">{{ doc.shelf }}</span>
-    <span>&nbsp;·&nbsp;{{ doc.source }}</span>
-    {% if doc.published_at %}<span>&nbsp;·&nbsp;{{ doc.published_at[:10] }}</span>{% endif %}
-    <span>&nbsp;·&nbsp;{{ doc.word_count }} words</span>
-    <button type="button" class="btn btn-secondary why-btn" onclick="toggleWhy('why-{{ doc.id }}')" style="font-size:.7rem;padding:.15rem .5rem;margin-left:auto;border-radius:12px;cursor:pointer">Why this?</button>
+    <span class="meta-pill meta-pill-source">{{ doc.source }}</span>
+    {% if doc.published_at %}<span class="meta-pill">{{ doc.published_at[:10] }}</span>{% endif %}
+    <span class="meta-pill">{{ doc.word_count }} words</span>
+    <button type="button" class="btn btn-secondary why-btn" onclick="toggleWhy('why-{{ doc.id }}')">Why this?</button>
   </div>
-  <h2><a href="/doc/{{ doc.id }}" style="color:#1d4ed8;text-decoration:none">{{ doc.title or "(Untitled)" }}</a></h2>
+  <h2><a href="/doc/{{ doc.id }}">{{ doc.title or "(Untitled)" }}</a></h2>
   {% if doc.topics %}
-  <div style="margin-top:.4rem">
+  <div class="doc-topics">
     {% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}
   </div>
   {% endif %}
-  <div id="why-{{ doc.id }}" class="why-popover" style="display:none;margin-top:.75rem;padding:.75rem 1rem;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;font-size:.85rem;color:#1e293b">
-    <div style="font-weight:600;margin-bottom:.25rem;color:#0f172a">Recommendation rationale</div>
-    <div class="why-text" style="line-height:1.4">{{ doc.explanation.text if doc.explanation else 'Recommended based on current shelf criteria.' }}</div>
+  <div id="why-{{ doc.id }}" class="why-popover">
+    <div class="why-heading">Recommendation rationale</div>
+    <div class="why-text">{{ doc.explanation.text if doc.explanation else 'Recommended based on current shelf criteria.' }}</div>
     {% if doc.explanation and doc.explanation.similar_read_docs %}
-    <div style="margin-top:.5rem;font-size:.8rem;color:#475569">
-      <span style="font-weight:500">Related previous reading:</span>
-      <ul style="margin:.2rem 0 0 1.2rem;padding:0">
+    <div class="why-section">
+      <span class="why-section-title">Related previous reading:</span>
+      <ul class="why-sim-list">
         {% for s in doc.explanation.similar_read_docs %}
-        <li>{{ s.title }} <span style="color:#94a3b8">(cosine: {{ "%.2f"|format(s.similarity) }})</span></li>
+        <li>{{ s.title }} <span class="why-sim-score">(cosine: {{ "%.2f"|format(s.similarity) }})</span></li>
         {% endfor %}
       </ul>
     </div>
     {% endif %}
     {% if doc.explanation and doc.explanation.shared_terms %}
-    <div style="margin-top:.5rem;font-size:.8rem;color:#475569">
-      <span style="font-weight:500">Shared profile terms:</span>
-      <div style="margin-top:.2rem">
+    <div class="why-section">
+      <span class="why-section-title">Shared profile terms:</span>
+      <div class="why-terms-wrap">
         {% for term in doc.explanation.shared_terms %}
-        <span class="chip" style="background:#e2e8f0;color:#334155;font-size:.7rem">{{ term }}</span>
+        <span class="chip why-term-chip">{{ term }}</span>
         {% endfor %}
       </div>
     </div>
@@ -90,23 +91,23 @@
 </div>
 {% else %}
 {% if minimal_conflict %}
-<div class="card conflict-card" style="border-left:4px solid #f59e0b;background:#fffbeb;padding:1.2rem">
-  <h2 style="font-size:1.05rem;color:#b45309;margin-bottom:.4rem">No documents match all selected filters</h2>
-  <p style="color:#92400e;font-size:.88rem;margin-bottom:.75rem;line-height:1.4">
+<div class="card conflict-card">
+  <h2 class="conflict-title">No documents match all selected filters</h2>
+  <p class="conflict-desc">
     <strong>QuickXPlain Conflict Explanation:</strong> The following minimal subset of constraints is mutually unsatisfiable across the corpus. Removing any single constraint below will restore matching documents:
   </p>
-  <div style="display:flex;flex-wrap:wrap;gap:.5rem">
+  <div class="repair-list">
     {% for item in minimal_conflict %}
-    <a href="{{ item.repair_url }}" class="btn btn-secondary repair-btn" style="background:#fef3c7;border:1px solid #d97706;color:#92400e;text-decoration:none;font-size:.85rem;padding:.35rem .75rem;border-radius:6px;font-weight:500">
+    <a href="{{ item.repair_url }}" class="btn btn-secondary repair-btn">
       Repair: Remove "{{ item.name }}"
     </a>
     {% endfor %}
   </div>
 </div>
 {% elif all_muted %}
-<div class="card" style="border-left:4px solid #ef4444;background:#fff5f5">
-  <h2 style="font-size:1.05rem;color:#b91c1c;margin-bottom:.3rem">All unread documents are currently muted</h2>
-  <p style="color:#7f1d1d;font-size:.9rem">Every remaining document in your feed matches your muted topics list. Visit <a href="/interests" style="color:#b91c1c;font-weight:600;text-decoration:underline">My Interests</a> to unmute topics and restore recommendations.</p>
+<div class="card muted-all-card">
+  <h2>All unread documents are currently muted</h2>
+  <p>Every remaining document in your feed matches your muted topics list. Visit <a href="/interests">My Interests</a> to unmute topics and restore recommendations.</p>
 </div>
 {% else %}
 <div class="card"><p>No documents yet. <a href="/onboarding">Set your interests</a> or wait for ingestion.</p></div>
@@ -119,7 +120,7 @@
 function toggleWhy(id) {
   var el = document.getElementById(id);
   if (el) {
-    el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'block' : 'none';
+    el.classList.toggle('is-open');
   }
 }
 </script>

@@ -1,107 +1,73 @@
 # Live Demonstration Script — mini-erudios (6-Minute Walkthrough)
 
 **Target Audience:** Technical Examiners, Course Instructors, and Peer Engineers  
-**System Status:** Demo-Ready, Fully Seeded  
-**Credentials:**
+**Launch Command:** `make demo` (or `uv run uvicorn erudios.web.app:app --host 0.0.0.0 --port 8000`)  
+**Seeded Accounts:**
 - **Cold-Start User (0 interactions):** `demo_new` / `demopass123`
 - **Active Reader (Warm profile):** `demo_active` / `demopass123`
 
 ---
 
-## Chronological Click-by-Click Presentation Script
+## Chronological Walkthrough
 
-### Minute 0:00 – 1:00 | Step 1: Login as `demo_new` & Cold-Start Behavior
+### Step 1 (0:00 – 1:00) | Login as `demo_new` & Cold-Start Behavior
 
 1. **Action:**
-   - Open browser at `http://localhost:8000/login`.
-   - Log in with username **`demo_new`**, password **`demopass123`**.
+   - Open `http://localhost:8000/login` and sign in as **`demo_new`** / **`demopass123`**.
    - Landing page redirects to `/feed`.
-2. **What to Show on Screen:**
-   - Point to the navigation bar highlighting the **Feed** tab.
-   - Point to the feed shelf header: **"Recent Articles"** (or fallback recency shelf).
-   - Point out that there is NO personalized `for_you` shelf yet because interaction count $N = 0 (< 3)$.
-3. **What to Say:**
-   > *"Welcome to mini-erudios. We begin with our cold-start test account, `demo_new`. Notice that the system identifies this user as having zero historical interactions. Following the Burke switching hybrid paradigm, the recommender does not attempt premature personalization; instead, it serves the `recent` baseline shelf seeded by initial onboarding tags."*
+2. **What to Show:**
+   - The shelf label is **`for_you_topics`** (if onboarding topics match corpus docs) or **`recent`** (if none overlap), diversified across document types (`repo`, `article`, `docs`) via `_diversify_by_type`.
+   - Personalized Rocchio `for_you` is **not** active yet because interaction count $N = 0 < 3$ (`ContentBasedRecommender` in `backend/src/erudios/recsys/interface.py`).
 
----
-
-### Minute 1:00 – 2:15 | Step 2: Crossing the Threshold ($N \ge 3$) & Profile Adaptation
+### Step 2 (1:00 – 2:15) | Crossing the Threshold ($N \ge 3$) & Explanations
 
 1. **Action:**
-   - On the `/feed` page, interact with 3 separate articles:
-     - Article 1: Click the card to open in reader (`/doc/{id}`), stay for dwell or click **Save**.
-     - Article 2: Click **Save** on a second document related to LLMs.
-     - Article 3: Submit a 5-star rating using the inline rating widget on a third document.
-   - Navigate back to `/feed` (or click **Feed** in navbar).
-2. **What to Show on Screen:**
-   - The feed has transformed: the top shelf is now labeled **`for_you`**.
-   - The articles displayed are topically focused around the clicked documents.
-   - Click the **"Why this?"** button on the first card to reveal the structured explanation modal/box.
-   - Show the similar read docs (with cosine similarity scores, e.g. 0.74) and shared profile terms (e.g. `llm`, `rag`, `evals`).
-3. **What to Say:**
-   > *"Now that we have performed 3 interactions, we cross our empirically determined adaptation threshold. Notice how the feed immediately adapts: the Burke switching hybrid transitions from the baseline shelf to our Rocchio Content-Based `for_you` shelf. When we expand 'Why this?', we don't get black-box latent factors; we get deterministic, inspectable provenance showing exact previously read articles and shared TF-IDF vocabulary."*
+   - Interact with 3 separate articles on `/feed` (open in `/doc/{id}` or click **Save** / submit a 4–5 star rating).
+   - Reload `/feed`.
+2. **What to Show:**
+   - The shelf switches to **`for_you`** (Rocchio + TF-IDF cosine ranking).
+   - Click **"Why this?"** on a card to expand the deterministic explanation (`recsys/explain.py`): `similar_read_docs` (up to 2 interacted docs with cosine scores), `shared_terms` (up to 5 TF-IDF terms), and `source`.
+   - Visit `/interests` to show inferred topics/terms and **Mute/Unmute** controls.
 
----
-
-### Minute 2:15 – 3:30 | Step 3: Knowledge-Based Filtering & QuickXPlain Conflict Explanation
+### Step 3 (2:15 – 3:30) | Knowledge-Based Filtering & QuickXPlain Repair
 
 1. **Action:**
-   - In the filter controls on `/feed`, apply an intentionally over-constrained filter combination:
-     - **Document Type:** `docs`
-     - **Recency Window:** `1 day` (last 24 hours)
-     - **Topic:** `collaborative-filtering`
-   - Click **Apply Filters**.
-2. **What to Show on Screen:**
-   - The feed detects that 0 documents satisfy all three criteria.
-   - Instead of a silent failure or empty screen, a warning banner appears with the **QuickXPlain** minimal conflict diagnosis.
-   - Show the identified minimal conflict set: e.g., `published within 1 days` and `topic: collaborative-filtering`.
-   - Point to the one-click repair buttons: `[Relax recency to 30 days]` or `[Remove topic filter]`.
-   - Click **[Relax recency to 30 days]** and observe matching documents immediately populate.
-3. **What to Say:**
-   > *"In technical documentation systems, users frequently apply contradictory criteria. Here we apply an impossible combination. Instead of returning an unhelpful empty screen, Junker's QuickXPlain recursive algorithm isolates the minimal conflicting subset of constraints. It then provides one-click interactive repair actions to relax the exact conflicting predicate."*
+   - In the `/feed` filter panel, enter an over-constrained combination (e.g., **Doc Type:** `docs`, **Recency (Days):** `1`, **Topic:** `collaborative-filtering`) and click **Filter**.
+2. **What to Show:**
+   - 0 documents match; instead of an empty page, the **QuickXPlain Conflict Explanation** card appears (`recsys/quickxplain.py`).
+   - Show the one-click **`Repair: Remove "<constraint>"`** buttons (links removing one conflicting query parameter at a time).
+   - Click one repair button and confirm matching documents immediately appear.
 
----
+### Step 4 (3:30 – 4:30) | Personalized Conversational RAG Chat & Optional Web Agent (`/chat`)
 
-### Minute 3:30 – 4:30 | Step 4: Autonomous Discovery via Tavily & Audit Trace (`/chat`)
+1. **Action (Conversational RAG — Default `/chat`):**
+   - Open `/chat` from the navigation bar (`Personalized Study Chat`).
+   - Ask a study question grounded in the stored library (e.g., `"Explain self-attention"`), then ask a follow-up (`"Why do we need Query, Key, and Value?"`) in the same conversation.
+   - Next, ask an out-of-library question (e.g., `"Explain photosynthesis in chloroplasts"`) or click **+ New Conversation** to start an isolated thread.
+   - *(Requires `LLM_API_KEY` for live generation; tested offline with `FakeLLM`.)*
+2. **What to Show:**
+   - Library-backed answers display a **`From Your Library`** or **`Combined (Library + General)`** attribution badge plus clickable `/doc/{id}` links that open the cited stored documents in the Reader.
+   - Out-of-library questions display a **`General Knowledge`** badge and explicitly state no relevant library sources were found—without calling `search_web`.
+   - Separate conversations appear in the **Conversations** sidebar without leaking context between threads.
+3. **Optional External Web Discovery (`GET /chat?q=...`):**
+   - Submit a query in the sidebar's **Optional External Discovery** box (`Run Web Agent`) to invoke `run_agent_loop`, execute `search_web` → `fetch_and_ingest` → `recommend` (requires `TAVILY_API_KEY`), and inspect the **Audit Trace Timeline** rendered by `chat.js`.
 
-1. **Action:**
-   - Click **Chat** in the top navigation bar to visit `/chat`.
-   - In the search prompt, enter: `"find me more on RAG"` and click **Run Agent**.
-2. **What to Show on Screen:**
-   - The agent executes its bounded 6-step loop.
-   - Show the returned recommended documents.
-   - Scroll down to the **Audit Trace Timeline** (powered by `chat.js` reading the JSONL trace log).
-   - Expand an entry to show the structured tool call: `search_web` (Tavily budget slot consumed), input parameters, and security guardrail verification.
-3. **What to Say:**
-   > *"Mini-erudios features an autonomous agent for continuous content discovery. Unlike unstructured chatbots, our agent loop is bounded to 6 steps and strictly audited. It calls the Tavily Search API under a per-run 3-call budget, caches queries by SHA-1 hash to eliminate redundant external egress, and sanitizes untrusted HTML before corpus upsert. Every tool step is permanently captured in our JSONL audit trace."*
-
----
-
-### Minute 4:30 – 5:15 | Step 5: Time-Decayed Trending (`/trending`)
+### Step 5 (4:30 – 5:15) | Time-Decayed Trending (`/trending`)
 
 1. **Action:**
-   - Click **Trending** in the navigation bar to navigate to `/trending`.
-   - Toggle between **7-Day** and **30-Day** views using the window switcher.
-2. **What to Show on Screen:**
-   - Top trending topics ranked with time-decayed engagement scores (e.g., `#llm`, `#ai-engineering`, `#evals`).
-   - The top trending articles list displaying their computed engagement scores and source attribution.
-3. **What to Say:**
-   > *"On the Trending page, we observe ecosystem activity aggregated over sliding time windows. Rather than a raw hit counter, our trending engine computes time-decayed engagement with a 3.0-day half-life, weighting deliberate saves and deep reads higher than casual impressions. Comparing 7-day vs 30-day windows clearly reveals fast-rising versus evergreen topics."*
+   - Open `/trending` and switch between **7-Day** and **30-Day** windows.
+2. **What to Show:**
+   - Top trending topics (`#llm`, `#ai-engineering`, `#llm-agents`, `#evals`, `#llm-apps`) and top trending documents computed by `trending_score()` (`half_life_days = 3.0`).
 
----
+### Step 6 (5:15 – 6:00) | Offline Evaluation, Analytics Artifacts & CI Checks
 
-### Minute 5:15 – 6:00 | Step 6: System Analytics & Offline Evaluation (`/analytics`)
-
-1. **Action:**
-   - Click **Analytics** in the navigation bar to open `/analytics`.
-2. **What to Show on Screen:**
-   - Highlight the prominent yellow **Simulated Data Notice & Limitations** banner.
-   - Walk through the offline evaluation table:
-     - `cb_tfidf`: nDCG@10 of **0.371**, Precision@10 of **0.355** outperforming `popularity` (0.269) and `recency` (0.185).
-     - Catalog Coverage: `cb_tfidf` reaches **65.6%** catalog exploration vs. `recency`'s severe concentration at **18.6%**.
-   - Show the 3 embedded charts:
-     - Funnel by Shelf & Archetype (impression $\to$ open $\to$ read $\to$ save).
-     - CTR and Save Rate lift (+9.4% CTR and +62.3% save rate for `for_you` vs `recent`).
-     - 3-week topic transition chart showing interest evolution.
-3. **What to Say:**
-   > *"We conclude on our Analytics dashboard. We openly document that all evaluation is conducted on our 40-bot simulated cohort. The offline evaluation proves that our Rocchio TF-IDF model substantially improves ranking accuracy while maintaining 65.6% catalog coverage. Furthermore, our behavioral funnel reveals that personalized `for_you` recommendations deliver a 62% lift in save conversions over the recency baseline."*
+1. **What to Show:**
+   - Open [`reports/results.md`](../../reports/results.md) (`cb_tfidf` nDCG@10 = **0.371**, P@10 = **0.355**, Coverage@10 = **0.656** vs `popularity` nDCG@10 = **0.269** and `recency` nDCG@10 = **0.185**) and [`reports/analytics/results.md`](../../reports/analytics/results.md) (`for_you` +9.4% CTR and +62.3% Save Rate vs `recent`, **simulated data**).
+   - Inspect generated plots (`reports/adaptation_curve.png`, `reports/analytics/*.png`).
+2. **CLI Verification Commands:**
+   ```bash
+   uv run python scripts/demo_check.py
+   uv run python scripts/check_traceability.py
+   uv run ruff check .
+   uv run pytest -q --ignore=backend/tests/bots
+   ```

@@ -1,60 +1,62 @@
 {% extends "base.html" %}
-{% block title %}Agent Assistant & Timeline — erudios{% endblock %}
+{% block title %}{% if agent_mode %}Web Discovery Agent{% else %}Study Assistant Chat{% endif %} — erudios{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/chat.css">{% endblock %}
 {% block content %}
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem">
-  <h1 style="margin:0">Agent Assistant & Discovery</h1>
-  <span class="chip" style="font-size:.9rem;background:#dbeafe;color:#1e40af">Autonomous S3 Agent</span>
+
+{% if agent_mode %}
+<div class="page-header">
+  <div>
+    <h1>Web Discovery Agent</h1>
+    <p class="page-subtitle">Optional external search & ingestion tool (separate from Library RAG Chat).</p>
+  </div>
+  <div>
+    <a href="/chat" class="btn btn-secondary btn-sm">Back to Conversational Chat</a>
+  </div>
 </div>
 
-<div class="card" style="margin-bottom:1.5rem">
-  <h2>Ask the Agent</h2>
-  <p class="meta">Search technical docs via Tavily, ingest fresh articles, or discover topics with strict security guardrails.</p>
-  <form method="get" action="/chat" style="display:flex;gap:.75rem;margin-top:1rem">
-    <input type="text" name="q" value="{{ query or '' }}" placeholder="e.g. Find me recent best practices on RAG..." style="margin:0;flex:1">
-    <button type="submit" class="btn btn-primary" style="white-space:nowrap">Run Agent</button>
+<div class="card agent-query-card">
+  <h2>Search External Web Resources</h2>
+  <p class="meta">Search technical docs via Tavily, ingest allow-listed articles into your library, and inspect the audit trace.</p>
+  <form method="get" action="/chat" class="agent-query-form">
+    <input type="text" name="q" value="{{ query or '' }}" placeholder="e.g. Find me recent best practices on RAG...">
+    <button type="submit" class="btn btn-primary">Run Agent</button>
   </form>
 </div>
 
 {% if query %}
   {% if error %}
     {% if "TAVILY_API_KEY" in error or "API key is not set" in error %}
-  <div class="card" style="border-left:5px solid #ef4444;background:#fef2f2;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
-    <h2 style="font-size:1.15rem;color:#b91c1c;margin-bottom:.4rem">Missing API Key</h2>
-    <p style="font-size:.95rem;color:#991b1b;margin-bottom:.5rem">
-      <strong>TAVILY_API_KEY is not set:</strong> {{ error }}
-    </p>
-    <p class="meta" style="color:#7f1d1d;font-size:.85rem">
+  <div class="card agent-alert-error">
+    <h2>Missing API Key</h2>
+    <p><strong>TAVILY_API_KEY is not set:</strong> {{ error }}</p>
+    <p class="meta">
       To enable live external search and ingestion, set <code>TAVILY_API_KEY</code> in your environment or <code>.env</code> file. The agent recorded this attempt in the trace log below.
     </p>
   </div>
     {% else %}
-  <div class="card" style="border-left:5px solid #f59e0b;background:#fffbeb;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
-    <h2 style="font-size:1.15rem;color:#b45309;margin-bottom:.4rem">Agent Notice</h2>
-    <p style="font-size:.95rem;color:#92400e;margin-bottom:.5rem">
-      {{ error }}
-    </p>
+  <div class="card agent-alert-warn">
+    <h2>Agent Notice</h2>
+    <p>{{ error }}</p>
   </div>
     {% endif %}
   {% endif %}
 
   {% if web_results or recommendations or ingested_docs %}
-  <div class="card" style="border-left:5px solid #3b82f6;background:#f8fafc;padding:1.25rem 1.5rem;margin-bottom:1.5rem">
-    <h2 style="font-size:1.15rem;color:#1e40af;margin-bottom:.4rem">Agent Results</h2>
-    <p style="font-size:.95rem;color:#334155;margin-bottom:1rem">
-      Autonomous search & discovery for query: <strong>"{{ query }}"</strong>.
-    </p>
+  <div class="card agent-results-card">
+    <h2>Agent Results</h2>
+    <p>Autonomous search & discovery for query: <strong>"{{ query }}"</strong>.</p>
 
     {% if web_results %}
-    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #e2e8f0">
-      <h3 style="font-size:1.05rem;color:#0f172a;margin-bottom:.5rem">🌐 Found on the web:</h3>
-      <ul style="padding-left:1.5rem;line-height:1.6">
+    <div class="agent-results-section">
+      <h3>Found on the web:</h3>
+      <ul class="agent-results-list">
         {% for web in web_results %}
-        <li style="margin-bottom:.75rem">
-          <a href="{{ web.url }}" target="_blank" rel="noopener" style="font-weight:600;color:#2563eb;text-decoration:none">{{ web.title or web.url }}</a>
+        <li>
+          <a href="{{ web.url }}" target="_blank" rel="noopener">{{ web.title or web.url }}</a>
           <br>
-          <span style="font-size:.85rem;color:#64748b">{{ web.url }}</span>
+          <span class="meta">{{ web.url }}</span>
           {% if web.content %}
-          <p style="margin:.25rem 0 0 0;font-size:.9rem;color:#334155">{{ web.content[:250] }}{% if web.content|length > 250 %}...{% endif %}</p>
+          <p>{{ web.content[:250] }}{% if web.content|length > 250 %}...{% endif %}</p>
           {% endif %}
         </li>
         {% endfor %}
@@ -63,13 +65,13 @@
     {% endif %}
 
     {% if ingested_docs %}
-    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #e2e8f0">
-      <h3 style="font-size:1.05rem;color:#166534;margin-bottom:.5rem">📥 Newly Ingested:</h3>
-      <ul style="padding-left:1.5rem;line-height:1.8">
+    <div class="agent-results-section">
+      <h3>Newly Ingested:</h3>
+      <ul class="agent-results-list">
         {% for ing in ingested_docs %}
         <li>
-          <a href="/doc/{{ ing.id }}" style="font-weight:700;color:#15803d;text-decoration:underline">{{ ing.title or ing.id }}</a>
-          <span class="meta" style="color:#166534"> — <a href="{{ ing.url }}" target="_blank" rel="noopener" style="color:#047857">{{ ing.url }}</a></span>
+          <a href="/doc/{{ ing.id }}">{{ ing.title or ing.id }}</a>
+          <span class="meta"> — <a href="{{ ing.url }}" target="_blank" rel="noopener">{{ ing.url }}</a></span>
         </li>
         {% endfor %}
       </ul>
@@ -77,12 +79,12 @@
     {% endif %}
 
     {% if recommendations %}
-    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #e2e8f0">
-      <h3 style="font-size:1.05rem;color:#0f172a;margin-bottom:.5rem">📚 Matching Technical Documents:</h3>
-      <ul style="padding-left:1.5rem;line-height:1.8">
+    <div class="agent-results-section">
+      <h3>Matching Technical Documents:</h3>
+      <ul class="agent-results-list">
         {% for rec in recommendations %}
         <li>
-          <a href="/doc/{{ rec.id }}" style="font-weight:600;color:#2563eb;text-decoration:none">{{ rec.title or rec.id }}</a>
+          <a href="/doc/{{ rec.id }}">{{ rec.title or rec.id }}</a>
           <span class="meta">({{ rec.source or "web" }}{% if rec.score %} · relevance: {{ "%.2f"|format(rec.score) }}{% endif %})</span>
         </li>
         {% endfor %}
@@ -96,20 +98,129 @@
 <div class="card">
   <h2>Audit Trace Timeline</h2>
   <p class="meta">Chronological record of tool calls (<code>search_web</code>, <code>fetch_and_ingest</code>, <code>recommend</code>) and security guardrails.</p>
-  
-  <div id="timeline-container" style="margin-top:1rem">
+  <div id="timeline-container">
     {% if trace_json %}
-      <pre id="timeline-data" style="display:none;">{{ trace_json|e }}</pre>
-      <ul id="timeline-list" style="list-style:none;padding:0;display:flex;flex-direction:column;gap:.75rem"></ul>
+      <pre id="timeline-data" class="timeline-data-raw">{{ trace_json|e }}</pre>
+      <ul id="timeline-list" class="timeline-list"></ul>
     {% else %}
-      <p style="color:#64748b;font-style:italic">No recent agent traces found. Run a query above or execute <code>pytest backend/tests/scripts/test_golden_tasks.py</code> to generate a trace.</p>
+      <p class="meta">No recent agent traces found.</p>
     {% endif %}
   </div>
 </div>
+
+{% else %}
+<div class="page-header">
+  <div>
+    <h1>Personalized Study Chat</h1>
+    <p class="page-subtitle">
+      Grounded in your {{ library_doc_count }} stored documents{% if user_interests %} · Focus: {{ user_interests[:5]|join(', ') }}{% endif %}
+    </p>
+  </div>
+  <form method="post" action="/chat/new">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn-primary btn-sm">+ New Conversation</button>
+  </form>
+</div>
+
+{% if error %}
+<div id="chat-error-banner" class="error">
+  {{ error }}
+</div>
+{% else %}
+<div id="chat-error-banner" class="error chat-error-hidden"></div>
+{% endif %}
+
+<div class="chat-layout">
+  <aside class="card chat-sidebar">
+    <div class="chat-sidebar-heading">Chat History</div>
+    <ul id="chat-conv-list" class="chat-conv-list">
+      {% for conv in conversations %}
+      <li>
+        <a href="/chat?conversation_id={{ conv.id }}"
+           data-conv-id="{{ conv.id }}"
+           class="chat-conv-link {% if active_conversation_id == conv.id %}active{% endif %}">
+          <span class="chat-conv-title">{{ conv.title }}</span>
+          <span class="chat-conv-meta">{{ conv.message_count or 0 }} msgs · {{ (conv.updated_at or '')[:10] }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if not conversations %}
+    <p id="chat-sidebar-empty" class="meta chat-sidebar-empty">No saved chats yet. Ask a question or click + New Conversation.</p>
+    {% endif %}
+
+    <div class="chat-discovery-box">
+      <div class="chat-discovery-label">Optional External Discovery</div>
+      <form method="get" action="/chat" class="chat-discovery-form">
+        <input type="text" name="q" placeholder="Web search via Tavily...">
+        <button type="submit" class="btn btn-secondary btn-sm">Run Web Agent</button>
+      </form>
+    </div>
+  </aside>
+
+  <section class="card chat-thread-card">
+    <div id="chat-messages" class="chat-messages">
+      {% if messages %}
+        {% for msg in messages %}
+          {% if msg.role == 'user' %}
+          <div class="chat-bubble-user">{{ msg.content }}</div>
+          {% else %}
+          <div class="chat-bubble-assistant">
+            <div class="chat-msg-header">
+              <span class="chat-msg-author">Assistant</span>
+              {% if msg.knowledge_usage == 'library' %}
+                <span class="chip chat-usage-badge usage-library">From Your Library</span>
+              {% elif msg.knowledge_usage == 'combined' %}
+                <span class="chip chat-usage-badge usage-combined">Combined (Library + General)</span>
+              {% else %}
+                <span class="chip chat-usage-badge usage-general">General Knowledge</span>
+              {% endif %}
+            </div>
+            <div class="chat-msg-body" data-raw-markdown="true">{{ msg.content }}</div>
+            {% if msg.sources %}
+            <div class="chat-sources">
+              <div class="chat-sources-title">Library Sources Used</div>
+              <ul class="chat-sources-list">
+                {% for src in msg.sources %}
+                <li class="chat-source-item">
+                  <a href="/doc/{{ src.document_id }}" class="chat-source-doc">{{ src.title }}</a>
+                  {% if src.url %}
+                  <a href="{{ src.url }}" target="_blank" rel="noopener" class="chat-source-ext">(original)</a>
+                  {% endif %}
+                  <span class="chat-source-rel">relevance: {{ "%.2f"|format(src.relevance) }}</span>
+                </li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
+        {% endfor %}
+      {% else %}
+        <div id="chat-empty-state" class="chat-empty-state">
+          <p class="chat-empty-title">Ask anything about what you are studying.</p>
+          <p class="chat-empty-desc">
+            I retrieve passages from your stored library first (informed by your topics and saved docs), cite exact library sources, and transparently supplement with general knowledge when library coverage is partial or missing.
+          </p>
+        </div>
+      {% endif %}
+    </div>
+
+    <div id="chat-loading" class="chat-loading">
+      Searching your library and generating an answer...
+    </div>
+
+    <form id="chat-rag-form" method="post" action="/chat" class="chat-composer">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" id="chat-conversation-id" name="conversation_id" value="{{ active_conversation_id or '' }}">
+      <textarea id="chat-message-input" name="message" rows="2" required placeholder="Ask a question or follow-up (e.g. Explain self-attention, or Why do we need Query, Key, Value?)..."></textarea>
+      <button id="chat-submit-btn" type="submit" class="btn btn-primary chat-composer-submit">Send</button>
+    </form>
+  </section>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if trace_json %}
 <script src="/static/chat.js"></script>
-{% endif %}
 {% endblock %}

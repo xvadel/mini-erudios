@@ -21,12 +21,12 @@ Features (lean mode):
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import json
 import os
 import pathlib
 import threading
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -118,7 +118,7 @@ def _cache_path(query: str) -> pathlib.Path:
 
 def _append_query_log(query: str, *, cache_hit: bool) -> None:
     entry = json.dumps(
-        {"ts": dt.datetime.utcnow().isoformat(), "query": query, "cache_hit": cache_hit},
+        {"ts": datetime.now(UTC).isoformat(), "query": query, "cache_hit": cache_hit},
         ensure_ascii=False,
     )
     try:

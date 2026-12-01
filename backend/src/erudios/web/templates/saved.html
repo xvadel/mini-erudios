@@ -1,17 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Saved — erudios{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/saved.css">{% endblock %}
 {% block content %}
 <h1>Saved Documents</h1>
 {% for doc in docs %}
 <div class="card">
-  <div class="meta">{{ doc.source }} {% if doc.published_at %}· {{ doc.published_at[:10] }}{% endif %} · saved {{ doc.saved_at[:10] }}</div>
-  <h2><a href="/doc/{{ doc.id }}" style="color:#1d4ed8;text-decoration:none">{{ doc.title or "(Untitled)" }}</a></h2>
+  <div class="meta doc-meta-bar">
+    <span class="meta-pill meta-pill-source">{{ doc.source }}</span>
+    {% if doc.published_at %}<span class="meta-pill">{{ doc.published_at[:10] }}</span>{% endif %}
+    <span class="meta-pill">saved {{ doc.saved_at[:10] }}</span>
+  </div>
+  <h2><a href="/doc/{{ doc.id }}">{{ doc.title or "(Untitled)" }}</a></h2>
   {% if doc.topics %}
-  <div style="margin-top:.4rem">{% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}</div>
+  <div class="doc-topics">{% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}</div>
   {% endif %}
 </div>
 {% else %}
-<div class="card"><p>Nothing saved yet. Click "Save" on a document while reading it.</p></div>
+<div class="card"><p class="saved-empty">Nothing saved yet. Click "Save" on a document while reading it.</p></div>
 {% endfor %}
 {% endblock %}
-

@@ -1,0 +1,20 @@
+/* Page styles for error.html */
+.error-card {
+  max-width: 540px;
+  margin: 4rem auto;
+  text-align: center;
+  padding: 2.25rem 2rem;
+}
+
+.error-title {
+  color: var(--danger);
+}
+
+.error-message {
+  margin-top: 0.5rem;
+  color: var(--text-secondary);
+}
+
+.error-back-btn {
+  margin-top: 1.25rem;
+}
