@@ -1,44 +1,125 @@
 {% extends "base.html" %}
-{% block title %}Search — erudios{% endblock %}
+{% block title %}Search My Library — erudios{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/search.css">{% endblock %}
 {% block content %}
 <div class="page-header">
-  <h1>Search Technical Documentation</h1>
+  <div>
+    <h1>Search My Library</h1>
+    <p class="page-subtitle">Full-text BM25 search across titles, summaries, topics, and full document content.</p>
+  </div>
   {% if query and docs %}
-  <span class="chip search-count-chip">{{ docs|length }} results</span>
+  <span class="chip search-count-chip">{{ docs|length }} library results</span>
   {% endif %}
 </div>
 
+{% if ingested_id %}
+<div class="card search-ingest-ok">
+  <p>Document added to your library and indexed for search. <a href="/doc/{{ ingested_id }}">Open document</a></p>
+</div>
+{% endif %}
+
+{% if ingest_error %}
+<div class="error">Could not ingest selected external resource: {{ ingest_error }}</div>
+{% endif %}
+
 <div class="card search-form-card">
   <form method="get" action="/search" class="search-form">
-    <input type="text" name="q" value="{{ query or '' }}" placeholder="Search technical articles, repos, docs (e.g. LLM, RAG, FastAPI)..." autofocus>
-    <button type="submit" class="btn btn-primary">Search</button>
+    <input type="text" name="q" value="{{ query or '' }}" placeholder="Search any library, framework, or concept (e.g. Pydantic, SQLAlchemy, JWT, decorators)..." autofocus>
+    <button type="submit" class="btn btn-primary">Search Library</button>
+    {% if query %}
+    <a href="{{ discover_url }}" class="btn btn-secondary">Discover More</a>
+    {% endif %}
   </form>
+
+  <details class="search-filters-details" {% if active_filters %}open{% endif %}>
+    <summary class="search-filters-summary">Optional Filters {% if active_filters %}({{ active_filters|length }} active){% endif %}</summary>
+    <form method="get" action="/search" class="search-filter-grid">
+      <input type="hidden" name="q" value="{{ query or '' }}">
+      <div>
+        <label>Type</label>
+        <select name="filter_type">
+          <option value="">All Types</option>
+          <option value="article" {% if filter_values.get('filter_type') == 'article' %}selected{% endif %}>Article</option>
+          <option value="docs" {% if filter_values.get('filter_type') == 'docs' %}selected{% endif %}>Docs</option>
+          <option value="repo" {% if filter_values.get('filter_type') == 'repo' %}selected{% endif %}>Repo</option>
+        </select>
+      </div>
+      <div>
+        <label>Source</label>
+        <input type="text" name="filter_source" placeholder="e.g. Eugene Yan" value="{{ filter_values.get('filter_source', '') }}">
+      </div>
+      <div>
+        <label>Optional Topic</label>
+        <select name="filter_topic_include">
+          <option value="">Any Topic (Unfiltered)</option>
+          {% for t in taxonomy %}
+          <option value="{{ t.slug }}" {% if filter_values.get('filter_topic_include') == t.slug %}selected{% endif %}>{{ t.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Max Reading Min</label>
+        <input type="number" step="any" min="0" name="filter_max_minutes" placeholder="e.g. 10" value="{{ filter_values.get('filter_max_minutes', '') }}">
+      </div>
+      <div>
+        <label>Recency (Days)</label>
+        <input type="number" step="any" min="0" name="filter_recency_days" placeholder="e.g. 30" value="{{ filter_values.get('filter_recency_days', '') }}">
+      </div>
+      <div class="search-filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        {% if active_filters %}
+        <a href="{{ clear_filters_url }}" class="btn btn-secondary btn-sm">Clear Filters</a>
+        {% endif %}
+      </div>
+    </form>
+  </details>
+
+  {% if active_filters %}
+  <div class="search-active-filters">
+    <span class="search-active-label">Active filters:</span>
+    {% for f in active_filters %}
+    <a href="{{ f.remove_url }}" class="chip search-filter-pill" title="Remove filter">{{ f.label }} ×</a>
+    {% endfor %}
+    <a href="{{ clear_filters_url }}" class="search-clear-all">Clear all filters</a>
+  </div>
+  {% endif %}
 </div>
 
 {% if empty_query %}
 <div class="card search-empty-card">
-  <p>Please enter a search query above to explore documents by TF-IDF relevance.</p>
+  <p>Enter any technical term, library, or multi-word phrase above to search full document content in your library.</p>
 </div>
 {% elif no_results %}
 <div class="card search-none-card">
-  <h2>No documents found</h2>
+  <h2>No documents about "{{ query }}" were found in your current library</h2>
   <p>
-    No documents found matching "<strong>{{ query }}</strong>". Try searching for broader keywords (e.g. <code>llm</code>, <code>rag</code>, <code>python</code>, <code>fastapi</code>) or relaxing active filters.
+    <strong>{{ query }}</strong> does not need to be a predefined topic — Search My Library checks full document content, titles, summaries, and tags.
+    {% if active_filters %}
+      Active filters may be hiding {{ unfiltered_count }} matching document(s).
+    {% endif %}
   </p>
+  <div class="search-none-actions">
+    {% if active_filters %}
+    <a href="{{ clear_filters_url }}" class="btn btn-secondary btn-sm">Clear Filters &amp; Retry</a>
+    {% endif %}
+    <a href="{{ discover_url }}" class="btn btn-primary btn-sm">Discover More on Web</a>
+  </div>
 </div>
 {% else %}
 {% for doc in docs %}
 <div class="card" id="card-{{ doc.id }}">
   <div class="meta doc-meta-bar">
     <span class="shelf-label">{{ doc.shelf }}</span>
-    {% if doc.search_score %}<span class="meta-pill meta-pill-score">relevance: {{ doc.search_score }}</span>{% endif %}
+    {% if doc.search_score %}<span class="meta-pill meta-pill-score">score: {{ doc.search_score }}</span>{% endif %}
     <span class="meta-pill meta-pill-source">{{ doc.source }}</span>
     {% if doc.published_at %}<span class="meta-pill">{{ doc.published_at[:10] }}</span>{% endif %}
     <span class="meta-pill">{{ doc.word_count }} words</span>
     <button type="button" class="btn btn-secondary why-btn" onclick="toggleWhy('why-{{ doc.id }}')">Why this?</button>
   </div>
   <h2><a href="/doc/{{ doc.id }}">{{ doc.title or "(Untitled)" }}</a></h2>
+  {% if doc.snippet %}
+  <p class="search-snippet">{{ doc.snippet }}</p>
+  {% endif %}
   {% if doc.topics %}
   <div class="doc-topics">
     {% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}
@@ -46,10 +127,47 @@
   {% endif %}
   <div id="why-{{ doc.id }}" class="why-popover">
     <div class="why-heading">Match rationale</div>
-    <div class="why-text">{{ doc.explanation.text if doc.explanation else 'Matched via TF-IDF cosine relevance.' }}</div>
+    <div class="why-text">{{ doc.explanation.text if doc.explanation else 'Matched via full-text BM25 search.' }}</div>
   </div>
 </div>
 {% endfor %}
+{% endif %}
+
+{% if discover_requested %}
+<section class="search-external-section">
+  <div class="card search-external-header">
+    <div>
+      <h2>Discover More — External Web Results</h2>
+      <p class="meta">External search results are not yet stored in your library. Select a resource below to ingest it safely.</p>
+    </div>
+  </div>
+
+  {% if discover_error %}
+  <div class="error">External discovery unavailable: {{ discover_error }}</div>
+  {% elif external_results %}
+    {% for ext in external_results %}
+    <div class="card search-external-card">
+      <div class="meta doc-meta-bar">
+        <span class="shelf-label">External Web</span>
+        <span class="meta-pill">Not in Library</span>
+      </div>
+      <h2><a href="{{ ext.url }}" target="_blank" rel="noopener">{{ ext.title or ext.url }}</a></h2>
+      <p class="meta">{{ ext.url }}</p>
+      {% if ext.content %}
+      <p class="search-snippet">{{ ext.content }}</p>
+      {% endif %}
+      <form method="post" action="/search/ingest" class="search-ingest-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="url" value="{{ ext.url }}">
+        <input type="hidden" name="q" value="{{ query }}">
+        <button type="submit" class="btn btn-primary btn-sm">Add to Library</button>
+      </form>
+    </div>
+    {% endfor %}
+  {% else %}
+  <div class="card"><p class="meta">No external web results were returned for "{{ query }}".</p></div>
+  {% endif %}
+</section>
 {% endif %}
 {% endblock %}
 

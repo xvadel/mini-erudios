@@ -61,3 +61,43 @@ def test_fake_llm_calls_is_copy() -> None:
     calls = fake.calls
     calls.clear()
     assert len(fake.calls) == 1  # original list unchanged
+
+
+def test_groq_key_defaults_to_groq_endpoint_and_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Groq API keys automatically resolve to Groq endpoint and qwen/qwen3.8-27b."""
+    from erudios.llm.client import (
+        DEFAULT_GROQ_BASE_URL,
+        DEFAULT_GROQ_MODEL,
+        OpenAIClient,
+        make_client,
+    )
+
+    for var in (
+        "LLM_API_KEY",
+        "LLM_API_KEY_2",
+        "LLM_API_KEY_3",
+        "LLM_BASE_URL",
+        "LLM_MODEL",
+        "LLM_FALLBACK_API_KEY",
+        "GROQ_API_KEY",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test_key_123")
+    client = make_client()
+    assert isinstance(client, OpenAIClient)
+    assert client._model == DEFAULT_GROQ_MODEL == "qwen/qwen3.8-27b"
+    assert client._endpoint == f"{DEFAULT_GROQ_BASE_URL}/v1/chat/completions"
+
+
+def test_explicit_llm_model_overrides_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Explicit LLM_MODEL and LLM_BASE_URL override Groq defaults cleanly."""
+    from erudios.llm.client import OpenAIClient
+
+    monkeypatch.setenv("LLM_API_KEY", "gsk_test_key_123")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.groq.com/openai")
+    monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-20b")
+
+    client = OpenAIClient()
+    assert client._model == "openai/gpt-oss-20b"
+    assert client._endpoint == "https://api.groq.com/openai/v1/chat/completions"

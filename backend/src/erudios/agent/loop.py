@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ..corpus.schema import canonicalize_url, sha1
+from ..recsys.cb import sync_tfidf_index
 from .guardrails import (
     BudgetExceededError,
     ContentTooLargeError,
@@ -159,7 +161,21 @@ def run_agent_loop(
 
                     fetch_attempts += 1
                     try:
+                        canon_id = sha1(canonicalize_url(url))
+                        existed_before = repo.get_doc(canon_id) is not None
                         doc_id = fetch_and_ingest(url)
+                        if not existed_before or doc_id != canon_id:
+                            try:
+                                sync_tfidf_index()
+                            except Exception as sync_exc:
+                                state.error = f"TF-IDF synchronization failed after ingestion: {sync_exc}"
+                                state.log_step(
+                                    step_type="error",
+                                    content={"doc_id": doc_id, "url": url, "error": str(sync_exc)},
+                                    thinking=f"TF-IDF synchronization failed after ingesting {url}: {sync_exc}",
+                                    status="ERROR",
+                                )
+                                break
                         doc_row = repo.get_doc(doc_id)
                         ing_title = (doc_row["title"] if doc_row and doc_row["title"] else "") or res.get("title") or url
                         ing_item = {
@@ -236,7 +252,7 @@ def run_agent_loop(
                     "ingested_docs": state.ingested_docs,
                     "web_results": state.results,
                     "trace_file": str(state.trace_path),
-                    "error": None,
+                    "error": state.error,
                 }
 
             # No‑op steps – just log and continue.

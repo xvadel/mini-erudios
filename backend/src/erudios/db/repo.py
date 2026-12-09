@@ -40,6 +40,12 @@ def _connect() -> sqlite3.Connection:
 
 # Module-level singleton connection (fine for single-process dev server)
 _conn: sqlite3.Connection | None = None
+_fts5_available: bool = True
+
+
+def has_fts5() -> bool:
+    """Return True if SQLite FTS5 virtual table is enabled and initialized."""
+    return _fts5_available
 
 
 def get_conn() -> sqlite3.Connection:
@@ -51,7 +57,30 @@ def get_conn() -> sqlite3.Connection:
 
 
 def _apply_schema(conn: sqlite3.Connection) -> None:
+    global _fts5_available
     conn.executescript(_SCHEMA.read_text(encoding="utf-8"))
+    try:
+        conn.executescript(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
+                doc_id UNINDEXED,
+                title,
+                summary,
+                topics_text,
+                source,
+                content,
+                tokenize='unicode61 remove_diacritics 2'
+            );
+            CREATE TRIGGER IF NOT EXISTS trg_docs_delete_fts
+            AFTER DELETE ON docs
+            BEGIN
+                DELETE FROM docs_fts WHERE doc_id = old.id;
+            END;
+            """
+        )
+        _fts5_available = True
+    except sqlite3.OperationalError:
+        _fts5_available = False
     conn.commit()
 
 
@@ -137,13 +166,28 @@ def delete_expired_sessions() -> int:
 
 
 def upsert_doc(doc: dict[str, Any]) -> None:
-    """Insert or replace a document in the docs table."""
-    topics_json = json.dumps(doc.get("topics", []))
-    get_conn().execute(
+    """Insert or update a document and keep doc_contents + docs_fts synchronized."""
+    conn = get_conn()
+    topics = doc.get("topics", [])
+    topics_json = json.dumps(topics) if isinstance(topics, list) else str(topics)
+    conn.execute(
         """
-        INSERT OR REPLACE INTO docs
+        INSERT INTO docs
             (id, url, title, source, type, language, published_at, fetched_at, word_count, topics)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            url = excluded.url,
+            title = CASE WHEN excluded.title != '' THEN excluded.title ELSE docs.title END,
+            source = CASE WHEN excluded.source != '' THEN excluded.source ELSE docs.source END,
+            type = excluded.type,
+            language = excluded.language,
+            published_at = COALESCE(excluded.published_at, docs.published_at),
+            fetched_at = CASE WHEN excluded.fetched_at != '' THEN excluded.fetched_at ELSE docs.fetched_at END,
+            word_count = CASE WHEN excluded.word_count > 0 THEN excluded.word_count ELSE docs.word_count END,
+            topics = CASE
+                WHEN excluded.topics != '[]' OR docs.topics = '' THEN excluded.topics
+                ELSE docs.topics
+            END
         """,
         (
             doc["id"],
@@ -158,7 +202,162 @@ def upsert_doc(doc: dict[str, Any]) -> None:
             topics_json,
         ),
     )
-    get_conn().commit()
+
+    raw_text = doc.get("text")
+    raw_summary = doc.get("summary")
+    if raw_text is not None or raw_summary is not None:
+        text_val = str(raw_text or "")
+        summary_val = str(raw_summary or "")
+        if not summary_val and text_val:
+            summary_val = text_val[:400].strip()
+        conn.execute(
+            """
+            INSERT INTO doc_contents (doc_id, summary, content)
+            VALUES (?, ?, ?)
+            ON CONFLICT(doc_id) DO UPDATE SET
+                summary = CASE WHEN excluded.summary != '' THEN excluded.summary ELSE doc_contents.summary END,
+                content = CASE WHEN excluded.content != '' THEN excluded.content ELSE doc_contents.content END
+            """,
+            (doc["id"], summary_val, text_val),
+        )
+
+    sync_doc_fts(doc["id"], commit=False)
+    conn.commit()
+
+
+def get_doc_content(doc_id: str) -> sqlite3.Row | None:
+    """Return stored summary and full text content for *doc_id*, if present."""
+    return get_conn().execute(
+        "SELECT doc_id, summary, content FROM doc_contents WHERE doc_id = ?",
+        (doc_id,),
+    ).fetchone()
+
+
+def delete_doc(doc_id: str) -> None:
+    """Delete a document and clean up dependent content & FTS index entries."""
+    conn = get_conn()
+    conn.execute("DELETE FROM docs WHERE id = ?", (doc_id,))
+    if _fts5_available:
+        conn.execute("DELETE FROM docs_fts WHERE doc_id = ?", (doc_id,))
+    conn.commit()
+
+
+def sync_doc_fts(doc_id: str, *, commit: bool = True) -> None:
+    """Synchronize a single document's searchable fields into docs_fts."""
+    if not _fts5_available:
+        return
+    conn = get_conn()
+    row = conn.execute(
+        """
+        SELECT d.id, d.title, d.source, d.topics,
+               COALESCE(c.summary, '') AS summary,
+               COALESCE(c.content, '') AS content
+        FROM docs d
+        LEFT JOIN doc_contents c ON c.doc_id = d.id
+        WHERE d.id = ?
+        """,
+        (doc_id,),
+    ).fetchone()
+    conn.execute("DELETE FROM docs_fts WHERE doc_id = ?", (doc_id,))
+    if row is not None:
+        topics_text = ""
+        try:
+            tlist = json.loads(row["topics"]) if row["topics"] else []
+            if isinstance(tlist, list):
+                topics_text = " ".join(str(t).replace("-", " ") + " " + str(t) for t in tlist)
+        except Exception:
+            topics_text = str(row["topics"] or "")
+        conn.execute(
+            """
+            INSERT INTO docs_fts (doc_id, title, summary, topics_text, source, content)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                row["id"],
+                row["title"] or "",
+                row["summary"] or "",
+                topics_text.strip(),
+                row["source"] or "",
+                row["content"] or "",
+            ),
+        )
+    if commit:
+        conn.commit()
+
+
+def rebuild_fts_index(corpus_dir: Path | None = None) -> int:
+    """Safely clear and rebuild docs_fts across all stored documents."""
+    conn = get_conn()
+    if corpus_dir is not None and corpus_dir.exists():
+        for path in sorted(corpus_dir.glob("*.jsonl")):
+            try:
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    d = json.loads(line)
+                    did = str(d.get("id", "")).strip()
+                    txt = str(d.get("text", "") or "")
+                    summary = str(d.get("summary", "") or (txt[:400].strip() if txt else ""))
+                    if did and (txt or summary):
+                        conn.execute(
+                            """
+                            INSERT INTO doc_contents (doc_id, summary, content)
+                            SELECT id, ?, ? FROM docs WHERE id = ?
+                            ON CONFLICT(doc_id) DO UPDATE SET
+                                summary = CASE WHEN excluded.summary != '' THEN excluded.summary ELSE doc_contents.summary END,
+                                content = CASE WHEN excluded.content != '' THEN excluded.content ELSE doc_contents.content END
+                            """,
+                            (summary, txt, did),
+                        )
+            except Exception:
+                continue
+
+    if not _fts5_available:
+        conn.commit()
+        return count_docs()
+
+    conn.execute("DELETE FROM docs_fts")
+    rows = conn.execute(
+        """
+        SELECT d.id, d.title, d.source, d.topics,
+               COALESCE(c.summary, '') AS summary,
+               COALESCE(c.content, '') AS content
+        FROM docs d
+        LEFT JOIN doc_contents c ON c.doc_id = d.id
+        """
+    ).fetchall()
+    for row in rows:
+        topics_text = ""
+        try:
+            tlist = json.loads(row["topics"]) if row["topics"] else []
+            if isinstance(tlist, list):
+                topics_text = " ".join(str(t).replace("-", " ") + " " + str(t) for t in tlist)
+        except Exception:
+            topics_text = str(row["topics"] or "")
+        conn.execute(
+            """
+            INSERT INTO docs_fts (doc_id, title, summary, topics_text, source, content)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                row["id"],
+                row["title"] or "",
+                row["summary"] or "",
+                topics_text.strip(),
+                row["source"] or "",
+                row["content"] or "",
+            ),
+        )
+    conn.commit()
+    return len(rows)
+
+
+def fts_doc_count() -> int:
+    """Return number of rows currently indexed in docs_fts."""
+    if not _fts5_available:
+        return 0
+    row = get_conn().execute("SELECT COUNT(*) FROM docs_fts").fetchone()
+    return int(row[0]) if row else 0
 
 
 def get_doc(doc_id: str) -> sqlite3.Row | None:

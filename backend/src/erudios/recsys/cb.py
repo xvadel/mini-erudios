@@ -559,6 +559,15 @@ def reset_global_index() -> None:
     _GLOBAL_INDEX = None
 
 
+def sync_tfidf_index() -> TfidfIndex:
+    """Build or refit global TF-IDF index over all documents in repository."""
+    from erudios.db import repo
+
+    all_rows = repo.list_docs(limit=100000)
+    docs = sorted([dict(r) for r in all_rows], key=lambda d: str(d.get("id", "")))
+    return build_tfidf(docs)
+
+
 def recommend_cb(
     user_id: int,
     k: int = 20,

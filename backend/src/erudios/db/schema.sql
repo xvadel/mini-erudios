@@ -129,4 +129,14 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS idx_chat_conv_user ON chat_conversations(user_id, updated_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_chat_msg_conv  ON chat_messages(conversation_id, id ASC);
 
+-- -------------------------------------------------------------------------
+-- Full-text content cache & FTS5 search index
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS doc_contents (
+    doc_id          TEXT    PRIMARY KEY REFERENCES docs(id) ON DELETE CASCADE,
+    summary         TEXT    NOT NULL DEFAULT '',
+    content         TEXT    NOT NULL DEFAULT ''
+);
+
+
 

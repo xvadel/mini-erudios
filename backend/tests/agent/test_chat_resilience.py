@@ -18,9 +18,12 @@ from fastapi.testclient import TestClient
 def test_blocked_first_result_allowed_second_result_ingested(tmp_path, monkeypatch):
     """When the 1st search result has a disallowed domain, it is skipped and the 2nd (allowed) is ingested."""
     import erudios.agent.loop as loop_mod
+    from erudios.recsys import cb
 
+    cb.reset_global_index()
     monkeypatch.setattr(loop_mod, "TRACE_DIR", tmp_path)
     monkeypatch.setattr(loop_mod, "reset_agent_budget", lambda: None)
+    monkeypatch.setattr(loop_mod, "sync_tfidf_index", lambda: None)
 
     fake_search_results = [
         {"title": "Blocked 1", "url": "https://disallowed-corp.com/docs", "content": "Snippet 1"},
@@ -63,9 +66,12 @@ def test_blocked_first_result_allowed_second_result_ingested(tmp_path, monkeypat
 def test_all_blocked_results_still_finish_with_web_list(tmp_path, monkeypatch):
     """When all search results have disallowed domains, the run does not abort and returns web results."""
     import erudios.agent.loop as loop_mod
+    from erudios.recsys import cb
 
+    cb.reset_global_index()
     monkeypatch.setattr(loop_mod, "TRACE_DIR", tmp_path)
     monkeypatch.setattr(loop_mod, "reset_agent_budget", lambda: None)
+    monkeypatch.setattr(loop_mod, "sync_tfidf_index", lambda: None)
 
     fake_search_results = [
         {"title": "IBM RAG", "url": "https://www.ibm.com/think/topics/rag", "content": "IBM snippet"},

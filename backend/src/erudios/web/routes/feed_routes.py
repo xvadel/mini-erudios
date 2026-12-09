@@ -48,11 +48,9 @@ _corpus_loaded = False
 
 def sync_tfidf_index() -> Any:
     """Build or refit global TF-IDF index over all documents in repository."""
-    from erudios.recsys.cb import build_tfidf  # noqa: PLC0415
+    from erudios.recsys.cb import sync_tfidf_index as _cb_sync_tfidf_index  # noqa: PLC0415
 
-    all_rows = repo.list_docs(limit=100000)
-    docs = sorted([dict(r) for r in all_rows], key=lambda d: str(d.get("id", "")))
-    return build_tfidf(docs)
+    return _cb_sync_tfidf_index()
 
 
 def _ensure_corpus_loaded() -> None:
@@ -87,6 +85,8 @@ def _ensure_corpus_loaded() -> None:
                             pass
         _corpus_loaded = True
         sync_tfidf_index()
+        from erudios.search import ensure_fts_synced  # noqa: PLC0415
+        ensure_fts_synced(corpus_dir=corpus_dir)
 
     elif get_global_index() is None:
         sync_tfidf_index()
@@ -360,6 +360,11 @@ async def reader(
                     pass
         if full_text:
             break
+
+    if not full_text:
+        content_row = repo.get_doc_content(doc_id)
+        if content_row and content_row["content"]:
+            full_text = str(content_row["content"])
 
     csrf = get_or_create_csrf_token(request, response)
     ts = resolve_ts(request)
@@ -926,7 +931,7 @@ async def api_get_chat_conversation(
 
 
 # ---------------------------------------------------------------------------
-# Search (P2)
+# Full-Text Library Search (+ Optional Separate External Discovery)
 # ---------------------------------------------------------------------------
 
 @router.get("/search", response_class=HTMLResponse)
@@ -938,10 +943,12 @@ async def search_page(
     csrf = get_or_create_csrf_token(request)
     qparams = request.query_params
     query = qparams.get("q", "").strip() or qparams.get("query", "").strip()
+    discover_requested = qparams.get("discover", "").strip() == "1"
 
-    # Active filters (reusing knowledge-based predicates)
+    # Active filters (reusing knowledge-based predicates; never silently applied)
     from urllib.parse import urlencode  # noqa: PLC0415
 
+    from erudios.recsys.cb import _parse_iso_ts  # noqa: PLC0415
     from erudios.recsys.kb import (  # noqa: PLC0415
         Constraint,
         max_reading_minutes_constraint,
@@ -952,100 +959,78 @@ async def search_page(
         type_constraint,
     )
 
+    parsed_now = _parse_iso_ts(resolve_ts(request))
     active_constraints: list[Constraint] = []
     active_filters: list[dict[str, str]] = []
+    filter_values: dict[str, str] = {}
 
-    filter_type = qparams.get("filter_type")
+    filter_type = qparams.get("filter_type", "").strip()
     if filter_type:
         active_constraints.append(type_constraint(filter_type))
         active_filters.append({"key": "filter_type", "label": f"Type: {filter_type}"})
+        filter_values["filter_type"] = filter_type
 
-    filter_source = qparams.get("filter_source")
+    filter_source = qparams.get("filter_source", "").strip()
     if filter_source:
         active_constraints.append(source_constraint(filter_source))
         active_filters.append({"key": "filter_source", "label": f"Source: {filter_source}"})
+        filter_values["filter_source"] = filter_source
 
-    filter_recency_days = qparams.get("filter_recency_days")
+    filter_recency_days = qparams.get("filter_recency_days", "").strip()
     if filter_recency_days:
         try:
-            days = int(filter_recency_days)
-            active_constraints.append(recency_window_constraint(days))
-            active_filters.append({"key": "filter_recency_days", "label": f"Within {days}d"})
+            days = float(filter_recency_days)
+            active_constraints.append(recency_window_constraint(days, now=parsed_now))
+            active_filters.append({"key": "filter_recency_days", "label": f"Within {days:g}d"})
+            filter_values["filter_recency_days"] = filter_recency_days
         except ValueError:
             pass
 
-    filter_max_minutes = qparams.get("filter_max_minutes")
+    filter_max_minutes = qparams.get("filter_max_minutes", "").strip()
     if filter_max_minutes:
         try:
-            mins = int(filter_max_minutes)
+            mins = float(filter_max_minutes)
             active_constraints.append(max_reading_minutes_constraint(mins))
-            active_filters.append({"key": "filter_max_minutes", "label": f"≤ {mins} min"})
+            active_filters.append({"key": "filter_max_minutes", "label": f"≤ {mins:g} min"})
+            filter_values["filter_max_minutes"] = filter_max_minutes
         except ValueError:
             pass
 
-    filter_topic_include = qparams.get("filter_topic_include")
+    filter_topic_include = qparams.get("filter_topic_include", "").strip()
     if filter_topic_include:
         active_constraints.append(topic_include_constraint(filter_topic_include))
-        active_filters.append({"key": "filter_topic_include", "label": f"+{filter_topic_include}"})
+        active_filters.append({"key": "filter_topic_include", "label": f"Topic: {filter_topic_include}"})
+        filter_values["filter_topic_include"] = filter_topic_include
 
-    filter_topic_exclude = qparams.get("filter_topic_exclude")
+    filter_topic_exclude = qparams.get("filter_topic_exclude", "").strip()
     if filter_topic_exclude:
         active_constraints.append(topic_exclude_constraint(filter_topic_exclude))
-        active_filters.append({"key": "filter_topic_exclude", "label": f"-{filter_topic_exclude}"})
+        active_filters.append({"key": "filter_topic_exclude", "label": f"Exclude: {filter_topic_exclude}"})
+        filter_values["filter_topic_exclude"] = filter_topic_exclude
 
     for f in active_filters:
         new_qp = dict(qparams)
         new_qp.pop(f["key"], None)
         f["remove_url"] = f"/search?{urlencode(new_qp)}" if new_qp else "/search"
 
+    clear_filters_url = f"/search?{urlencode({'q': query})}" if query else "/search"
+    discover_url = f"/search?{urlencode({'q': query, 'discover': '1'})}" if query else "/search"
+
     empty_query = not bool(query)
     no_results = False
     docs: list[dict[str, Any]] = []
+    unfiltered_count = 0
 
     if query:
-        import numpy as np  # noqa: PLC0415
+        from erudios.search import search_library  # noqa: PLC0415
 
-        from erudios.recsys.cb import get_global_index  # noqa: PLC0415
-
-        index = get_global_index()
-        scored_docs: list[tuple[str, float]] = []
-
-        if index is not None and len(index.doc_ids) > 0:
-            q_vec = index.transform([query])[0]
-            if np.linalg.norm(q_vec) > 1e-12:
-                scores = index.doc_matrix.dot(q_vec)
-                top_indices = np.argsort(-scores)
-                for idx in top_indices:
-                    sc = float(scores[idx])
-                    if sc > 1e-6:
-                        scored_docs.append((index.doc_ids[idx], sc))
-
-        for did, score in scored_docs:
-            row = repo.get_doc(did)
-            if not row:
-                continue
-            d = dict(row)
-            if isinstance(d.get("topics"), str):
-                try:
-                    d["topics"] = json.loads(d["topics"])
-                except Exception:
-                    d["topics"] = []
-            if active_constraints and not all(c(d) for c in active_constraints):
-                continue
-            d["shelf"] = "search"
-            d["search_score"] = f"{score:.2f}"
-            d["explanation"] = {
-                "shelf": "search",
-                "text": f"Matched search query '{query}' with TF-IDF cosine relevance {score:.2f}.",
-            }
-            docs.append(d)
-            if len(docs) >= 30:
-                break
+        docs = search_library(query, constraints=active_constraints or None, limit=30)
+        if not docs and active_constraints:
+            unfiltered_count = len(search_library(query, constraints=None, limit=30))
 
         if not docs:
             no_results = True
         else:
-            # Log search event with the query
             ts = resolve_ts(request)
             repo.log_event(
                 user_id=user["id"],
@@ -1056,6 +1041,22 @@ async def search_page(
                 request_id=query,
             )
 
+    # Optional external discovery (ONLY when explicitly requested via Discover More)
+    external_results: list[dict[str, Any]] = []
+    discover_error: str | None = None
+    if query and discover_requested:
+        from erudios.agent.tavily import reset_budget as reset_tavily_budget  # noqa: PLC0415
+        from erudios.agent.tavily import search as tavily_search  # noqa: PLC0415
+
+        try:
+            reset_tavily_budget()
+            external_results = tavily_search(query, max_results=5)
+        except Exception as exc:
+            discover_error = str(exc)
+
+    ingested_id = qparams.get("ingested_id", "").strip()
+    ingest_error = qparams.get("ingest_error", "").strip()
+
     resp = templates.TemplateResponse(
         request=request,
         name="search.html",
@@ -1065,7 +1066,16 @@ async def search_page(
             "docs": docs,
             "empty_query": empty_query,
             "no_results": no_results,
+            "unfiltered_count": unfiltered_count,
             "active_filters": active_filters,
+            "filter_values": filter_values,
+            "clear_filters_url": clear_filters_url,
+            "discover_url": discover_url,
+            "discover_requested": discover_requested,
+            "external_results": external_results,
+            "discover_error": discover_error,
+            "ingested_id": ingested_id,
+            "ingest_error": ingest_error,
             "taxonomy": _load_taxonomy(),
             "csrf_token": csrf,
             "current_page": "search",
@@ -1073,4 +1083,37 @@ async def search_page(
     )
     set_csrf_cookie(resp, csrf)
     return resp
+
+
+@router.post("/search/ingest")
+async def search_ingest_external(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> RedirectResponse:
+    """Explicitly ingest a user-selected external Discover More URL into the library."""
+    from urllib.parse import urlencode  # noqa: PLC0415
+
+    form = await request.form()
+    url = str(form.get("url", "")).strip()
+    query = str(form.get("q", "")).strip()
+
+    if not url:
+        return RedirectResponse(url=f"/search?{urlencode({'q': query})}", status_code=303)
+
+    from erudios.agent.tools import fetch_and_ingest, reset_agent_budget  # noqa: PLC0415
+    from erudios.corpus.schema import canonicalize_url, sha1  # noqa: PLC0415
+
+    try:
+        reset_agent_budget()
+        canon_id = sha1(canonicalize_url(url))
+        existed_before = repo.get_doc(canon_id) is not None
+        doc_id = fetch_and_ingest(url, allow_all_domains=True)
+        if not existed_before or doc_id != canon_id:
+            sync_tfidf_index()
+        params = {"q": query, "ingested_id": doc_id}
+    except Exception as exc:
+        params = {"q": query, "discover": "1", "ingest_error": str(exc)}
+
+    return RedirectResponse(url=f"/search?{urlencode(params)}", status_code=303)
 

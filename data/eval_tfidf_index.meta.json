@@ -1,0 +1,18 @@
+{
+  "prepared_at": "2026-12-09T03:19:04.511220+00:00",
+  "corpus_dir": "D:\\PROJECTS\\mini-erudios\\data\\corpus",
+  "canonical_doc_count": 209,
+  "corpus_ids_sha256": "589c9a5333ff74d40c42017fe5224b808b94ffa16ffb4133ee914f3a6a2626cb",
+  "feature_representation": "title+topics",
+  "n_docs": 209,
+  "vocab_size": 637,
+  "matrix_shape": [
+    209,
+    637
+  ],
+  "fingerprint_sha256": "5871d525a9c5c925a5b7b5eee46039054ef64f16d0fc1145e080801a9d655c66",
+  "eval_db_path": "D:\\PROJECTS\\mini-erudios\\data\\eval_erudios.db",
+  "split_file": "D:\\PROJECTS\\mini-erudios\\data\\splits\\time_split.json",
+  "split_users": 40,
+  "split_events": 9694
+}

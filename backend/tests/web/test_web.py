@@ -445,3 +445,13 @@ def test_production_hasher_parameters():
     assert _PH_FAST.time_cost < _PH_PROD.time_cost or _PH_FAST.memory_cost < _PH_PROD.memory_cost, (
         "FAST_HASHER must have weaker parameters than production"
     )
+
+
+def test_feed_topic_dropdown_renders_slugs_and_labels(client: TestClient):
+    """Feed topic filter dropdown uses taxonomy slug values and human-readable labels."""
+    _signup(client, "topic_user")
+    r = client.get("/feed", params={"filter_topic": "llm"})
+    assert r.status_code == 200
+    assert '<option value="llm" selected>Large Language Models</option>' in r.text
+    assert '<option value="math-cs-foundations" >Math &amp; CS Foundations</option>' in r.text
+

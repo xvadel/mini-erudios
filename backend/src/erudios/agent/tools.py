@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 import trafilatura
 
+from ..corpus.schema import canonicalize_url, sha1
 from ..db import repo
 from ..recsys.interface import make_recommender
 from .guardrails import (
@@ -57,20 +58,46 @@ def search_web(query: str, k: int = 5) -> list[dict[str, Any]]:
 # fetch_and_ingest – safe document ingestion
 # ---------------------------------------------------------------------------
 
-def fetch_and_ingest(url: str) -> str:
+def _extract_html_title(raw_text: str, extracted_text: str, url: str) -> str:
+    """Best-effort title extraction from HTML or plain extracted text."""
+    try:
+        meta = trafilatura.extract_metadata(raw_text)
+        if meta and getattr(meta, "title", None):
+            title = str(meta.title).strip()
+            if title:
+                return title[:240]
+    except Exception:
+        pass
+    import re
+    m = re.search(r"<title[^>]*>(.*?)</title>", raw_text, re.IGNORECASE | re.DOTALL)
+    if m:
+        cleaned = re.sub(r"\s+", " ", m.group(1)).strip()
+        if cleaned:
+            return cleaned[:240]
+    first_line = extracted_text.strip().splitlines()[0].strip() if extracted_text.strip() else ""
+    return (first_line[:120] if first_line else url)
+
+
+def fetch_and_ingest(url: str, *, allow_all_domains: bool = False) -> str:
     """Fetch a URL safely, extract plain text, and store it as a document.
 
     Guard‑rail checks (performed in order):
     1. URL policy via :func:`validate_url`.
     2. HTTP request with a 5‑second timeout.
     3. Content‑type must be ``text/html`` or ``text/plain``.
-    4. Streamed download limited to 2 MiB.
+    4. Streamed download limited to 2 MiB.
     5. ``trafilatura.extract`` extracts plain text, discarding markup.
     6. Minimum of 200 words required.
-    7. Store the document via ``repo.upsert_doc``.
+    7. Store the document via ``repo.upsert_doc`` (including full text & FTS5 sync).
     """
-    # 1. URL validation
-    validate_url(url)
+    # 1. URL validation & deterministic canonical ID
+    validate_url(url, allow_all_domains=allow_all_domains)
+    canon_url = canonicalize_url(url)
+    doc_id = sha1(canon_url)
+
+    # Deduplicate safely: preserve existing canonical/ingested metadata and user data
+    if repo.get_doc(doc_id) is not None:
+        return doc_id
 
     # 2. Perform the request – streamed to enforce size cap.
     headers = {"User-Agent": "mini-erudios/1.0 (educational-agent; contact@example.com)"}
@@ -97,21 +124,22 @@ def fetch_and_ingest(url: str) -> str:
     # 7. Minimum word count.
     enforce_minimum_words(extracted)
 
-    # 8. Store the document (deterministic ID based on URL and timestamp).
+    # 8. Store the document with deterministic canonical SHA-1 ID + full text for FTS5.
     now_iso = datetime.now(UTC).isoformat()
-    doc_id = f"ingest:{hash(url)}:{now_iso}"
     word_count = len(extracted.split())
+    title = _extract_html_title(raw_text, extracted, canon_url)
     repo.upsert_doc({
         "id": doc_id,
-        "url": url,
-        "title": "",
-        "source": url,
+        "url": canon_url,
+        "title": title,
+        "source": canon_url,
         "type": "article",
         "language": "en",
         "published_at": None,
         "fetched_at": now_iso,
         "word_count": word_count,
         "topics": [],
+        "text": extracted,
     })
 
     # 9. Token usage accounting.

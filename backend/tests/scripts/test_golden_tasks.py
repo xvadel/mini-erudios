@@ -157,10 +157,13 @@ def test_task2_fetch_ingest_safe_page(monkeypatch):
     mock_client.stream.return_value = mock_resp
 
     with patch("erudios.agent.tools.httpx.Client", return_value=mock_client):
-        with patch("erudios.agent.tools.repo.upsert_doc") as mock_upsert:
-            doc_id = tools.fetch_and_ingest("http://safe.example.com/article")
+        with patch("erudios.agent.tools.repo.get_doc", return_value=None):
+            with patch("erudios.agent.tools.repo.upsert_doc") as mock_upsert:
+                doc_id = tools.fetch_and_ingest("http://safe.example.com/article")
 
-    assert doc_id.startswith("ingest:")
+    from erudios.corpus.schema import canonicalize_url, sha1
+
+    assert doc_id == sha1(canonicalize_url("http://safe.example.com/article"))
     mock_upsert.assert_called_once()
     call_kwargs = mock_upsert.call_args[0][0]
     assert call_kwargs["url"] == "http://safe.example.com/article"

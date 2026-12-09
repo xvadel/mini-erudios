@@ -31,7 +31,7 @@
       <select name="filter_topic">
         <option value="">All Topics</option>
         {% for t in taxonomy %}
-        <option value="{{ t.name }}" {% if active_filters.get('filter_topic') == t.name %}selected{% endif %}>{{ t.name }}</option>
+        <option value="{{ t.slug }}" {% if active_filters.get('filter_topic') == t.slug %}selected{% endif %}>{{ t.label }}</option>
         {% endfor %}
       </select>
     </div>

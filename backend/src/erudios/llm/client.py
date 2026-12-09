@@ -9,11 +9,11 @@ Provides:
   - FakeLLM: Deterministic fake for tests.
 
 Environment variables consumed by OpenAIClient:
-  LLM_API_KEY     – required
-  LLM_BASE_URL    – defaults to "https://api.openai.com"
-  LLM_MODEL       – defaults to "gpt-4o-mini"
-  LLM_COST_INPUT  – cost per 1k input tokens in USD  (default 0.002)
-  LLM_COST_OUTPUT – cost per 1k output tokens in USD (default 0.008)
+  LLM_API_KEY     – required (falls back to GROQ_API_KEY if unset)
+  LLM_BASE_URL    – defaults to "https://api.groq.com/openai" for Groq keys, else "https://api.openai.com"
+  LLM_MODEL       – defaults to "qwen/qwen3.8-27b"
+  LLM_COST_INPUT  – cost per 1k input tokens in USD  (default 0.00059)
+  LLM_COST_OUTPUT – cost per 1k output tokens in USD (default 0.00079)
 """
 
 from __future__ import annotations
@@ -76,14 +76,41 @@ class LLMClient(Protocol):
 # ---------------------------------------------------------------------------
 
 
+DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai"
+DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
+
+
+def _is_groq_config(api_key: str, base_url: str | None = None) -> bool:
+    """Return True when the credentials or endpoint target Groq."""
+    if api_key.startswith("gsk_"):
+        return True
+    return bool(base_url and "api.groq.com" in base_url.lower())
+
+
+def _resolve_base_url(api_key: str, explicit_url: str | None = None) -> str:
+    if explicit_url and explicit_url.strip():
+        return explicit_url.strip().rstrip("/")
+    if _is_groq_config(api_key):
+        return DEFAULT_GROQ_BASE_URL
+    return "https://api.openai.com"
+
+
+def _resolve_model(api_key: str, base_url: str, explicit_model: str | None = None) -> str:
+    if explicit_model and explicit_model.strip():
+        return explicit_model.strip()
+    if _is_groq_config(api_key, base_url):
+        return DEFAULT_GROQ_MODEL
+    return DEFAULT_GROQ_MODEL
+
+
 @dataclass
 class Usage:
     """Cumulative usage statistics for an OpenAIClient session."""
 
     input_tokens: int = 0
     output_tokens: int = 0
-    cost_per_1k_input: float = field(default_factory=lambda: float(os.getenv("LLM_COST_INPUT", "0.002")))
-    cost_per_1k_output: float = field(default_factory=lambda: float(os.getenv("LLM_COST_OUTPUT", "0.008")))
+    cost_per_1k_input: float = field(default_factory=lambda: float(os.getenv("LLM_COST_INPUT", "0.00059")))
+    cost_per_1k_output: float = field(default_factory=lambda: float(os.getenv("LLM_COST_OUTPUT", "0.00079")))
 
     @property
     def estimated_cost_usd(self) -> float:
@@ -101,22 +128,22 @@ class Usage:
 
 class OpenAIClient:
     """
-    OpenAI-compatible REST client using plain httpx (no openai SDK).
+    OpenAI-compatible REST client using plain httpx.
 
     Reads configuration from environment variables:
-      LLM_API_KEY     (required)
-      LLM_BASE_URL    (default: https://api.openai.com)
-      LLM_MODEL       (default: gpt-4o-mini)
-      LLM_COST_INPUT  (default: 0.002  USD / 1k input tokens)
-      LLM_COST_OUTPUT (default: 0.008  USD / 1k output tokens)
+      LLM_API_KEY     (required; falls back to GROQ_API_KEY if unset)
+      LLM_BASE_URL    (default: https://api.groq.com/openai for Groq keys, else https://api.openai.com)
+      LLM_MODEL       (default: qwen/qwen3.8-27b)
     """
 
     def __init__(self) -> None:
         import httpx  # local import so the module can be imported without httpx in stubs
 
-        api_key = os.environ["LLM_API_KEY"]
-        base_url = os.getenv("LLM_BASE_URL", "https://api.openai.com").rstrip("/")
-        self._model = os.getenv("LLM_MODEL", "gpt-4o-mini")
+        api_key = os.getenv("LLM_API_KEY") or os.getenv("GROQ_API_KEY") or ""
+        if not api_key:
+            raise KeyError("LLM_API_KEY")
+        base_url = _resolve_base_url(api_key, os.getenv("LLM_BASE_URL"))
+        self._model = _resolve_model(api_key, base_url, os.getenv("LLM_MODEL"))
         self._endpoint = f"{base_url}/v1/chat/completions"
         self._headers = {
             "Authorization": f"Bearer {api_key}",
@@ -387,12 +414,9 @@ def make_client() -> LLMClient:
         When configured, any exception from the primary/round-robin client
         is transparently retried on the fallback via FallbackClient.
     """
-    base_url = os.getenv("LLM_BASE_URL", "https://api.openai.com")
-    model = os.getenv("LLM_MODEL", "gpt-4o-mini")
-
-    # Collect all primary keys: LLM_API_KEY, LLM_API_KEY_2, LLM_API_KEY_3, …
+    # Collect all primary keys: LLM_API_KEY (or GROQ_API_KEY), LLM_API_KEY_2, LLM_API_KEY_3, …
     primary_keys: list[str] = []
-    key1 = os.getenv("LLM_API_KEY", "")
+    key1 = os.getenv("LLM_API_KEY", "") or os.getenv("GROQ_API_KEY", "")
     if key1:
         primary_keys.append(key1)
     n = 2
@@ -405,6 +429,9 @@ def make_client() -> LLMClient:
 
     if not primary_keys:
         raise RuntimeError("LLM_API_KEY is not set.")
+
+    base_url = _resolve_base_url(primary_keys[0], os.getenv("LLM_BASE_URL"))
+    model = _resolve_model(primary_keys[0], base_url, os.getenv("LLM_MODEL"))
 
     if len(primary_keys) == 1:
         primary: LLMClient = OpenAIClient()
@@ -419,6 +446,8 @@ def make_client() -> LLMClient:
         finally:
             if orig_key is not None:
                 os.environ["LLM_API_KEY"] = orig_key
+            elif "LLM_API_KEY" in os.environ:
+                del os.environ["LLM_API_KEY"]
         primary = RoundRobinClient(clients)
         logger.info(
             "LLM: round-robin across %d keys @ %s model=%s",
@@ -438,8 +467,8 @@ def make_client() -> LLMClient:
 
     try:
         os.environ["LLM_API_KEY"] = fallback_key
-        fallback_url = os.getenv("LLM_FALLBACK_BASE_URL", "https://api.openai.com")
-        fallback_model = os.getenv("LLM_FALLBACK_MODEL", "gpt-4o-mini")
+        fallback_url = _resolve_base_url(fallback_key, os.getenv("LLM_FALLBACK_BASE_URL"))
+        fallback_model = _resolve_model(fallback_key, fallback_url, os.getenv("LLM_FALLBACK_MODEL"))
         os.environ["LLM_BASE_URL"] = fallback_url
         os.environ["LLM_MODEL"] = fallback_model
         fallback = OpenAIClient()
