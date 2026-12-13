@@ -1,35 +1,187 @@
-/* Page styles for interests.html */
-.interests-intro {
-  color: var(--text-secondary);
+/* Page styles for interests.html — M4 Research SaaS Design */
+
+.interests-explainer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
   margin-bottom: 1.15rem;
-  font-size: 0.95rem;
+}
+
+.explainer-item {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  box-shadow: var(--shadow-xs);
+}
+
+.explainer-item strong {
+  font-size: 0.84rem;
+  color: var(--text-primary);
+}
+
+.explainer-item span {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.interests-add-card {
+  padding: 0.85rem 1.05rem;
+  margin-bottom: 1rem;
+}
+
+.interests-add-form {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.interests-add-label {
+  margin: 0 !important;
+  white-space: nowrap;
+}
+
+.interests-add-form select {
+  flex: 1 1 240px;
+  margin: 0 !important;
+  padding: 0.42rem 0.65rem !important;
+  font-size: 0.86rem !important;
+}
+
+.interest-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.interests-filter-bar {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.interest-search-input {
+  width: 100%;
+  margin: 0 !important;
+  padding: 0.48rem 0.78rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-family: inherit;
+  color: var(--text-body);
+  background: #ffffff;
+}
+
+.interest-search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
 }
 
 .muted-card {
-  border-left: 4px solid #ef4444;
+  border-left: 4px solid var(--danger);
   background: var(--danger-bg);
 }
 
 .muted-card-title {
-  font-size: 1rem;
-  color: var(--danger-hover);
-  margin-bottom: 0.5rem;
+  color: var(--danger-chip-text);
+  font-size: 0.98rem;
+  margin-bottom: 0.65rem;
 }
 
 .muted-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
+  gap: 0.45rem;
 }
 
 .muted-chip {
-  background: var(--danger-chip-bg);
+  background: #ffffff;
   color: var(--danger-chip-text);
-  padding: 0.25rem 0.65rem;
-  display: inline-flex;
+  border-color: var(--danger-border);
+  padding-right: 0.35rem;
+}
+
+.chip-remove-btn {
+  background: none;
+  border: none;
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.25rem;
+}
+
+.section-head {
+  display: flex;
   align-items: center;
-  gap: 0.35rem;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.section-head h2 {
+  margin-bottom: 0;
+}
+
+.interest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.7rem;
+}
+
+.interest-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.8rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.interest-card.is-muted {
+  opacity: 0.68;
+  background: var(--bg-muted);
+}
+
+.interest-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.interest-weight-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.interest-card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.interest-source-label {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+
+.chip-muted {
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  border-color: var(--border-strong);
+  text-decoration: line-through;
 }
 
 .inline-form {
@@ -37,83 +189,25 @@
   margin: 0;
 }
 
-.chip-remove-btn {
-  background: none;
-  border: none;
-  color: var(--danger);
-  cursor: pointer;
-  font-weight: 700;
-  padding: 0 2px;
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.interests-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.92rem;
-}
-
-.interests-table thead tr {
-  text-align: left;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.interests-table th,
-.interests-table td {
-  padding: 0.55rem 0.75rem;
-}
-
-.interests-table .col-action {
-  text-align: right;
-}
-
-.interests-table tbody tr {
-  border-bottom: 1px solid var(--bg-muted);
-}
-
-.interests-table tbody tr.is-muted {
-  opacity: 0.55;
-  background: var(--bg-subtle);
-}
-
-.chip-muted {
-  background: var(--border-subtle);
-  color: var(--text-muted);
-  text-decoration: line-through;
-}
-
-.topic-source {
-  color: var(--text-muted);
-  font-size: 0.86rem;
-}
-
-.topic-weight {
-  font-weight: 600;
-}
-
 .terms-help {
-  font-size: 0.86rem;
-  color: var(--text-muted);
-  margin-bottom: 0.65rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.75rem;
 }
 
 .terms-cloud {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.4rem;
 }
 
 .term-chip {
-  background: var(--bg-muted);
-  color: #334155;
-  border: 1px solid var(--border-strong);
-  padding: 0.25rem 0.65rem;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
 }
 
 .term-weight {
-  color: var(--text-light);
-  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 400;
 }

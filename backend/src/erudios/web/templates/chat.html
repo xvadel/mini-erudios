@@ -132,16 +132,26 @@
 
 <div class="chat-layout">
   <aside class="card chat-sidebar">
-    <div class="chat-sidebar-heading">Chat History</div>
+    <div class="chat-sidebar-head-row">
+      <div class="chat-sidebar-heading">Chat History</div>
+      {% if conversations %}
+      <button type="button" id="chat-clear-all-btn" class="chat-sidebar-clear-btn" title="Clear all conversations">Clear all</button>
+      {% endif %}
+    </div>
+    <input type="search" id="chat-conv-search" class="chat-conv-search" placeholder="Filter conversations..." aria-label="Filter conversations">
     <ul id="chat-conv-list" class="chat-conv-list">
       {% for conv in conversations %}
-      <li>
+      <li class="chat-conv-item" data-conv-id="{{ conv.id }}">
         <a href="/chat?conversation_id={{ conv.id }}"
            data-conv-id="{{ conv.id }}"
            class="chat-conv-link {% if active_conversation_id == conv.id %}active{% endif %}">
           <span class="chat-conv-title">{{ conv.title }}</span>
           <span class="chat-conv-meta">{{ conv.message_count or 0 }} msgs · {{ (conv.updated_at or '')[:10] }}</span>
         </a>
+        <div class="chat-conv-actions">
+          <button type="button" class="chat-conv-action-btn chat-conv-rename-btn" data-conv-id="{{ conv.id }}" title="Rename conversation" aria-label="Rename conversation">&#9998;</button>
+          <button type="button" class="chat-conv-action-btn chat-conv-delete-btn" data-conv-id="{{ conv.id }}" title="Delete conversation" aria-label="Delete conversation">&times;</button>
+        </div>
       </li>
       {% endfor %}
     </ul>
@@ -159,6 +169,24 @@
   </aside>
 
   <section class="card chat-thread-card">
+    <div class="m6-research-launcher">
+      <div class="m6-launcher-head">
+        <strong>Research Any Topic</strong>
+        <span class="meta">Search Semantic Scholar, OpenAlex, Crossref, arXiv &amp; Web — works for any topic, even outside your saved interests.</span>
+      </div>
+      <div class="m6-launcher-row">
+        <input id="m6-research-question" type="text" class="m6-launcher-input" placeholder="e.g. Graph Neural Networks for Drug Discovery, Neuromorphic Computing...">
+        <input id="m6-research-instructions" type="text" class="m6-launcher-instr" placeholder="Optional focus (e.g. recent surveys, clinical benchmarks)">
+        <button id="m6-research-btn" type="button" class="btn btn-primary btn-sm">Research Topic</button>
+      </div>
+      <div id="m6-progress-bar" class="m6-progress-bar" hidden>
+        <span>Analyzing research question</span> → <span>Extracting topics</span> → <span>Generating queries</span> → <span>Searching academic &amp; web sources</span> → <span>Deduplicating &amp; ranking</span>
+      </div>
+    </div>
+
+    <div id="m6-sessions-panel" class="m6-sessions-panel" aria-live="polite"></div>
+    <div id="research-docs-panel" class="research-docs-panel" aria-live="polite"></div>
+
     <div id="chat-messages" class="chat-messages">
       {% if messages %}
         {% for msg in messages %}
@@ -206,16 +234,43 @@
       {% endif %}
     </div>
 
-    <div id="chat-loading" class="chat-loading">
-      Searching your library and generating an answer...
+    <div id="chat-loading" class="chat-loading" role="status" aria-live="polite">
+      <div class="chat-timeline-steps">
+        <span class="chat-timeline-step is-active">Preparing query</span>
+        <span class="chat-timeline-sep">→</span>
+        <span class="chat-timeline-step is-active">Retrieving sources</span>
+        <span class="chat-timeline-sep">→</span>
+        <span class="chat-timeline-step is-active">Generating answer</span>
+      </div>
+    </div>
+
+    <div id="research-upload-status" class="research-upload-status" role="status" aria-live="polite"></div>
+
+    <div id="research-attachment-preview" class="research-attachment-preview" hidden>
+      <div class="research-attachment-info">
+        <span id="research-attachment-ext" class="chip research-ext-badge">.pdf</span>
+        <span id="research-attachment-name" class="research-attachment-name"></span>
+        <span id="research-attachment-size" class="research-attachment-size"></span>
+      </div>
+      <div class="research-attachment-actions">
+        <button id="research-upload-btn" type="button" class="btn btn-primary btn-sm">Upload &amp; Analyze</button>
+        <button id="research-attachment-remove" type="button" class="btn btn-secondary btn-sm" aria-label="Remove selected file">&times;</button>
+      </div>
     </div>
 
     <form id="chat-rag-form" method="post" action="/chat" class="chat-composer">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" id="chat-csrf-token" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" id="chat-conversation-id" name="conversation_id" value="{{ active_conversation_id or '' }}">
+      <input type="file" id="research-file-input" accept=".pdf,.docx,.md" hidden>
+      <button id="research-attach-btn" type="button" class="btn btn-secondary chat-attach-btn" title="Attach PDF, DOCX, or Markdown (max 5 MiB)" aria-label="Attach research document">
+        <span aria-hidden="true">&#128206;</span>
+      </button>
       <textarea id="chat-message-input" name="message" rows="2" required placeholder="Ask a question or follow-up (e.g. Explain self-attention, or Why do we need Query, Key, Value?)..."></textarea>
       <button id="chat-submit-btn" type="submit" class="btn btn-primary chat-composer-submit">Send</button>
     </form>
+
+    <script id="research-uploads-data" type="application/json">{{ (research_uploads or []) | tojson }}</script>
+    <script id="research-sessions-data" type="application/json">{{ (research_sessions or []) | tojson }}</script>
   </section>
 </div>
 {% endif %}

@@ -41,6 +41,36 @@ reports/               # eval outputs (gitignored)
 scripts/               # check_traceability.py and other utilities
 ```
 
+## Local LLM Setup (Ollama — Default)
+
+Mini-erudios defaults to local inference via **Ollama** (`llama3.2:3b`) with zero cloud API costs.
+
+1. **Install Ollama:** Download from <https://ollama.com/download> and verify `ollama --version`.
+2. **Pull the default model:**
+   ```bash
+   ollama pull llama3.2:3b
+   ```
+3. **Start the Ollama server** (if not already running as a background service):
+   ```bash
+   ollama serve
+   ```
+4. **Configure `.env`** (see `.env.example`):
+   ```env
+   LLM_PROVIDER=ollama
+   OLLAMA_BASE_URL=http://localhost:11434
+   OLLAMA_MODEL=llama3.2:3b
+   ```
+5. **Switching back to a cloud provider:** Set `LLM_PROVIDER=cloud` along with `LLM_API_KEY` (and optional `LLM_BASE_URL`, `LLM_MODEL`, `LLM_ANALYSIS_MODEL`) in `.env`. Local mode never silently falls back to paid cloud providers.
+6. **Structured outputs & local benchmark (M9/M9.1):**
+   - `OllamaClient` enforces Pydantic JSON Schemas via Ollama's `/api/chat` `format` parameter (falling back to `"json"` on HTTP 400 if a model rejects complex schemas), with 1 bounded validation-error retry in production workflows.
+   - Run the sequential local benchmark across `llama3.2:3b`, `phi4-mini`, and `qwen2.5` with:
+     ```bash
+     uv run python scripts/benchmark_ollama.py --models llama3.2:3b phi4-mini qwen2.5
+     ```
+7. **Troubleshooting:**
+   - *Cannot connect to Ollama at http://localhost:11434*: verify `ollama serve` is running and `OLLAMA_BASE_URL` matches its port.
+   - *Model not found*: run `ollama pull llama3.2:3b` (or verify `ollama list`).
+
 ## Rules summary
 
 - Core algorithms (TF-IDF, cosine, Rocchio, CF, SVD, agent loop …) are human-written.

@@ -2,9 +2,18 @@
 {% block title %}Saved — erudios{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/saved.css">{% endblock %}
 {% block content %}
-<h1>Saved Documents</h1>
+<div class="page-header">
+  <div>
+    <h1>Saved Documents</h1>
+    <p class="page-subtitle">Your bookmarked articles, papers, and documentation for quick reading and study.</p>
+  </div>
+  {% if docs %}
+  <span class="meta-pill">{{ docs|length }} saved</span>
+  {% endif %}
+</div>
+
 {% for doc in docs %}
-<div class="card">
+<article class="card">
   <div class="meta doc-meta-bar">
     <span class="meta-pill meta-pill-source">{{ doc.source }}</span>
     {% if doc.published_at %}<span class="meta-pill">{{ doc.published_at[:10] }}</span>{% endif %}
@@ -14,8 +23,11 @@
   {% if doc.topics %}
   <div class="doc-topics">{% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}</div>
   {% endif %}
-</div>
+</article>
 {% else %}
-<div class="card"><p class="saved-empty">Nothing saved yet. Click "Save" on a document while reading it.</p></div>
+<div class="card empty-state">
+  <h2>No saved documents yet</h2>
+  <p>Click <strong>Save</strong> while reading any document to bookmark it here. <a href="/feed">Browse your feed</a></p>
+</div>
 {% endfor %}
 {% endblock %}

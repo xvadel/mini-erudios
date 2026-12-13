@@ -2,7 +2,15 @@
 {% block title %}Feed — erudios{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/feed.css">{% endblock %}
 {% block content %}
-<h1>Your Feed</h1>
+<div class="page-header">
+  <div>
+    <h1>Your Feed</h1>
+    <p class="page-subtitle">Personalized learning recommendations ranked by relevance, recency, and your active topic profile.</p>
+  </div>
+  {% if docs %}
+  <span class="meta-pill feed-count-pill">{{ docs|length }} recommendations</span>
+  {% endif %}
+</div>
 
 <div class="card filter-panel">
   <div class="filter-header">
@@ -13,8 +21,8 @@
   </div>
   <form method="get" action="/feed" class="filter-grid">
     <div>
-      <label>Doc Type</label>
-      <select name="filter_type">
+      <label for="f-type">Doc Type</label>
+      <select id="f-type" name="filter_type">
         <option value="">All Types</option>
         <option value="article" {% if active_filters.get('filter_type') == 'article' %}selected{% endif %}>Article</option>
         <option value="docs" {% if active_filters.get('filter_type') == 'docs' %}selected{% endif %}>Docs</option>
@@ -23,12 +31,12 @@
       </select>
     </div>
     <div>
-      <label>Source</label>
-      <input type="text" name="filter_source" placeholder="e.g. arXiv" value="{{ active_filters.get('filter_source', '') }}">
+      <label for="f-source">Source</label>
+      <input id="f-source" type="text" name="filter_source" placeholder="e.g. arXiv" value="{{ active_filters.get('filter_source', '') }}">
     </div>
     <div>
-      <label>Topic</label>
-      <select name="filter_topic">
+      <label for="f-topic">Topic</label>
+      <select id="f-topic" name="filter_topic">
         <option value="">All Topics</option>
         {% for t in taxonomy %}
         <option value="{{ t.slug }}" {% if active_filters.get('filter_topic') == t.slug %}selected{% endif %}>{{ t.label }}</option>
@@ -36,34 +44,42 @@
       </select>
     </div>
     <div>
-      <label>Max Reading Min</label>
-      <input type="number" step="any" min="0" name="filter_max_minutes" placeholder="e.g. 5" value="{{ active_filters.get('filter_max_minutes', '') }}">
+      <label for="f-min">Max Reading Min</label>
+      <input id="f-min" type="number" step="any" min="0" name="filter_max_minutes" placeholder="e.g. 5" value="{{ active_filters.get('filter_max_minutes', '') }}">
     </div>
     <div>
-      <label>Recency (Days)</label>
-      <input type="number" step="any" min="0" name="filter_recency_days" placeholder="e.g. 30" value="{{ active_filters.get('filter_recency_days', '') }}">
+      <label for="f-days">Recency (Days)</label>
+      <input id="f-days" type="number" step="any" min="0" name="filter_recency_days" placeholder="e.g. 30" value="{{ active_filters.get('filter_recency_days', '') }}">
     </div>
-    <div>
-      <button type="submit" class="btn btn-primary filter-submit-btn">Filter</button>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary filter-submit-btn">Apply Filters</button>
     </div>
   </form>
 </div>
 
+<div class="feed-list">
 {% for doc in docs %}
-<div class="card" id="card-{{ doc.id }}">
-  <div class="meta doc-meta-bar">
-    <span class="shelf-label">{{ doc.shelf }}</span>
-    <span class="meta-pill meta-pill-source">{{ doc.source }}</span>
-    {% if doc.published_at %}<span class="meta-pill">{{ doc.published_at[:10] }}</span>{% endif %}
-    <span class="meta-pill">{{ doc.word_count }} words</span>
-    <button type="button" class="btn btn-secondary why-btn" onclick="toggleWhy('why-{{ doc.id }}')">Why this?</button>
+<article class="card feed-card" id="card-{{ doc.id }}">
+  <div class="feed-card-top">
+    <div class="doc-meta-bar">
+      <span class="shelf-label" data-shelf="{{ doc.shelf }}">{{ doc.shelf | replace('_', ' ') }}</span>
+      <span class="meta-pill meta-pill-source">{{ doc.source }}</span>
+      {% if doc.published_at %}<span class="meta-pill">{{ doc.published_at[:10] }}</span>{% endif %}
+      {% if doc.word_count %}
+      <span class="meta-pill">{{ [1, (doc.word_count // 200)]|max }} min read · {{ doc.word_count }} words</span>
+      {% endif %}
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm why-btn" onclick="toggleWhy('why-{{ doc.id }}')">Why this?</button>
   </div>
-  <h2><a href="/doc/{{ doc.id }}">{{ doc.title or "(Untitled)" }}</a></h2>
+
+  <h2 class="feed-doc-title"><a href="/doc/{{ doc.id }}">{{ doc.title or "(Untitled)" }}</a></h2>
+
   {% if doc.topics %}
   <div class="doc-topics">
     {% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}
   </div>
   {% endif %}
+
   <div id="why-{{ doc.id }}" class="why-popover">
     <div class="why-heading">Recommendation rationale</div>
     <div class="why-text">{{ doc.explanation.text if doc.explanation else 'Recommended based on current shelf criteria.' }}</div>
@@ -88,7 +104,7 @@
     </div>
     {% endif %}
   </div>
-</div>
+</article>
 {% else %}
 {% if minimal_conflict %}
 <div class="card conflict-card">
@@ -105,14 +121,18 @@
   </div>
 </div>
 {% elif all_muted %}
-<div class="card muted-all-card">
+<div class="card muted-all-card empty-state">
   <h2>All unread documents are currently muted</h2>
   <p>Every remaining document in your feed matches your muted topics list. Visit <a href="/interests">My Interests</a> to unmute topics and restore recommendations.</p>
 </div>
 {% else %}
-<div class="card"><p>No documents yet. <a href="/onboarding">Set your interests</a> or wait for ingestion.</p></div>
+<div class="card empty-state">
+  <h2>No recommendations yet</h2>
+  <p><a href="/onboarding">Set your onboarding interests</a> or explore <a href="/trending">Trending</a> to get started.</p>
+</div>
 {% endif %}
 {% endfor %}
+</div>
 {% endblock %}
 
 {% block scripts %}

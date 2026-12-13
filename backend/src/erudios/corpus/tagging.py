@@ -130,7 +130,11 @@ def tag(
     last_error: Exception | None = None
     for attempt in range(MAX_RETRIES + 1):
         try:
-            raw = client.complete(messages, temperature=temperature)
+            raw = client.complete(
+                messages,
+                temperature=temperature,
+                response_format={"type": "json_object"},
+            )
             # Extract JSON from the response (the v2 prompt may have prose before the JSON)
             json_obj = _extract_json(raw)
             tag_response = TagResponse.model_validate(json_obj)

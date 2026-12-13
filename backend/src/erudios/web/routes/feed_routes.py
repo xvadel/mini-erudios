@@ -204,7 +204,7 @@ async def feed(
 
     minimal_conflict: list[dict[str, str]] = []
     if active_constraints and not docs:
-        all_corpus_rows = repo.list_docs(limit=5000)
+        all_corpus_rows = repo.list_docs(limit=5000, user_id=user["id"])
         corpus_dicts = []
         for r in all_corpus_rows:
             cd = dict(r)
@@ -276,7 +276,7 @@ async def feed(
                 for ev in raw_events
                 if ev.get("type") in INTERACTION_EVENT_TYPES
             }
-            all_docs = repo.list_docs(limit=5000)
+            all_docs = repo.list_docs(limit=5000, user_id=user["id"])
             unread_docs = [d for d in all_docs if str(d["id"]) not in seen]
             if unread_docs:
                 all_unread_muted = True
@@ -337,7 +337,7 @@ async def reader(
 
     # Load full text from corpus file (not stored in DB to save space)
     doc_row = repo.get_doc(doc_id)
-    if doc_row is None:
+    if doc_row is None or not repo.can_user_access_doc(user["id"], doc_id):
         return templates.TemplateResponse(
             request=request,
             name="error.html",
@@ -596,6 +596,10 @@ async def interests_page(
         )
     topic_list.sort(key=lambda x: (-x["weight"], x["topic"]))
 
+    all_tax = _load_taxonomy()
+    existing_onboarding = {row["topic"] for row in onboarding_interests}
+    available_to_add = [t for t in all_tax if t["slug"] not in existing_onboarding]
+
     resp = templates.TemplateResponse(
         request=request,
         name="interests.html",
@@ -604,6 +608,7 @@ async def interests_page(
             "topics": topic_list,
             "muted_topics": sorted(muted_topics),
             "top_terms": top_terms,
+            "available_topics": available_to_add,
             "csrf_token": csrf,
             "current_page": "interests",
         },
@@ -635,6 +640,33 @@ async def unmute_topic_route(
     topic = form.get("topic", "").strip()
     if topic:
         repo.unmute_topic(user["id"], topic)
+    return RedirectResponse(url="/interests", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/interests/add")
+async def add_interest_route(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> Response:
+    form = await request.form()
+    topic = str(form.get("topic", "")).strip().lower()
+    valid_slugs = {t["slug"] for t in _load_taxonomy()}
+    if topic and topic in valid_slugs:
+        repo.add_onboarding_interest(user["id"], topic)
+    return RedirectResponse(url="/interests", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/interests/remove")
+async def remove_interest_route(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> Response:
+    form = await request.form()
+    topic = str(form.get("topic", "")).strip()
+    if topic:
+        repo.remove_onboarding_interest(user["id"], topic)
     return RedirectResponse(url="/interests", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -799,6 +831,8 @@ async def chat_page(
         if r["topic"] and str(r["topic"]) not in muted
     ]
     chat_error = qparams.get("error", "").strip() or None
+    research_uploads = _format_research_uploads(repo.list_user_uploads(user["id"], limit=20))
+    research_sessions = _format_research_sessions(user["id"], limit=5)
 
     resp = templates.TemplateResponse(
         request=request,
@@ -810,6 +844,8 @@ async def chat_page(
             "active_conversation_id": active_conv_id,
             "messages": messages,
             "user_interests": user_interests,
+            "research_uploads": research_uploads,
+            "research_sessions": research_sessions,
             "library_doc_count": repo.count_docs(),
             "error": chat_error,
             "csrf_token": csrf,
@@ -896,11 +932,27 @@ async def api_chat(
 
     from erudios.rag.service import answer_question  # noqa: PLC0415
 
+    raw_research_doc_id = str(body.get("research_doc_id") or "").strip() or None
+    raw_session_id = body.get("research_session_id")
+    session_id: int | None = None
+    if raw_session_id is not None and str(raw_session_id).strip():
+        try:
+            session_id = int(raw_session_id)
+        except (TypeError, ValueError):
+            session_id = None
+    raw_focus_topic = str(body.get("focus_topic") or "").strip() or None
+    raw_scope_mode = str(body.get("scope_mode") or "hybrid").strip().lower()
+    scope_mode = "session_only" if raw_scope_mode == "session_only" else "hybrid"
+
     ts = resolve_ts(request)
     rag_res = answer_question(
         user_id=user["id"],
         question=message,
         conversation_id=conv_id,
+        research_doc_id=raw_research_doc_id,
+        research_session_id=session_id,
+        focus_topic=raw_focus_topic,
+        scope_mode=scope_mode,  # type: ignore[arg-type]
         now_iso=ts,
     )
     return JSONResponse(content=rag_res.to_dict())
@@ -928,6 +980,57 @@ async def api_get_chat_conversation(
         repo.get_conversation_messages(conversation_id, user["id"], limit=100)
     )
     return JSONResponse(content={"conversation": dict(conv), "messages": msgs})
+
+
+@router.patch("/api/chat/conversations/{conversation_id}", response_class=JSONResponse)
+async def api_rename_chat_conversation(
+    conversation_id: int,
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Rename a chat conversation strictly owned by the current user."""
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Invalid JSON body."}, status_code=400)
+
+    new_title = str((body or {}).get("title") or "").strip()
+    if not new_title:
+        return JSONResponse({"ok": False, "error": "Conversation title must not be empty."}, status_code=400)
+
+    updated = repo.update_conversation_title(
+        conversation_id,
+        user["id"],
+        new_title[:120],
+        now_iso=resolve_ts(request),
+    )
+    if not updated:
+        return JSONResponse({"ok": False, "error": "Conversation not found."}, status_code=404)
+    return JSONResponse(content={"ok": True, "conversation_id": conversation_id, "title": new_title[:120]})
+
+
+@router.delete("/api/chat/conversations/{conversation_id}", response_class=JSONResponse)
+async def api_delete_chat_conversation(
+    conversation_id: int,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Delete a chat conversation and its messages strictly owned by the current user."""
+    deleted = repo.delete_conversation(conversation_id, user["id"])
+    if not deleted:
+        return JSONResponse({"ok": False, "error": "Conversation not found."}, status_code=404)
+    return JSONResponse(content={"ok": True, "conversation_id": conversation_id})
+
+
+@router.post("/api/chat/conversations/clear", response_class=JSONResponse)
+async def api_clear_chat_conversations(
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Delete all chat conversations belonging to the current user."""
+    count = repo.clear_conversations(user["id"])
+    return JSONResponse(content={"ok": True, "deleted_count": count})
 
 
 # ---------------------------------------------------------------------------
@@ -1024,9 +1127,14 @@ async def search_page(
     if query:
         from erudios.search import search_library  # noqa: PLC0415
 
-        docs = search_library(query, constraints=active_constraints or None, limit=30)
+        docs = search_library(
+            query,
+            constraints=active_constraints or None,
+            limit=30,
+            user_id=user["id"],
+        )
         if not docs and active_constraints:
-            unfiltered_count = len(search_library(query, constraints=None, limit=30))
+            unfiltered_count = len(search_library(query, constraints=None, limit=30, user_id=user["id"]))
 
         if not docs:
             no_results = True
@@ -1116,4 +1224,621 @@ async def search_ingest_external(
         params = {"q": query, "discover": "1", "ingest_error": str(exc)}
 
     return RedirectResponse(url=f"/search?{urlencode(params)}", status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# Research Document Upload & Analysis API (M1/M2)
+# ---------------------------------------------------------------------------
+
+
+def _format_research_sessions(user_id: int, *, limit: int = 5) -> list[dict[str, Any]]:
+    """Serialize M6 research_sessions with dynamic topics, queries, provider status, and sources."""
+    from erudios.rag.unified_research import _serialize_session_source  # noqa: PLC0415
+
+    sessions: list[dict[str, Any]] = []
+    for row in repo.list_research_sessions(user_id, limit=limit):
+        item = dict(row)
+        for jcol, ocol, default in (
+            ("dynamic_topics_json", "dynamic_topics", []),
+            ("queries_json", "queries", []),
+            ("provider_status_json", "provider_status", {}),
+        ):
+            try:
+                item[ocol] = json.loads(item.pop(jcol, "") or json.dumps(default))
+            except Exception:
+                item[ocol] = default
+        item["sources"] = [
+            _serialize_session_source(s)
+            for s in repo.list_research_session_sources(user_id, int(item["id"]))
+        ]
+        sessions.append(item)
+    return sessions
+
+
+def _format_research_uploads(rows: list[Any], *, user_id: int | None = None) -> list[dict[str, Any]]:
+    """Serialize research_uploads rows with parsed analysis, selected topics, and discovery data."""
+    formatted: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        raw_analysis = item.get("analysis_json")
+        if raw_analysis:
+            try:
+                item["analysis"] = json.loads(raw_analysis)
+            except Exception:
+                item["analysis"] = None
+        else:
+            item["analysis"] = None
+        raw_sel = item.get("selected_topics_json") or "[]"
+        try:
+            parsed_sel = json.loads(raw_sel)
+            item["selected_topics"] = parsed_sel if isinstance(parsed_sel, list) else []
+        except Exception:
+            item["selected_topics"] = []
+        raw_q = item.get("discovery_queries_json") or "[]"
+        try:
+            parsed_q = json.loads(raw_q)
+            item["discovery_queries"] = parsed_q if isinstance(parsed_q, list) else []
+        except Exception:
+            item["discovery_queries"] = []
+        owner_id = user_id if user_id is not None else item.get("user_id")
+        doc_id = item.get("doc_id")
+        if owner_id is not None and doc_id:
+            item["discovery_sources"] = [
+                dict(s) for s in repo.list_discovery_sources(int(owner_id), str(doc_id))
+            ]
+        else:
+            item["discovery_sources"] = []
+        formatted.append(item)
+    return formatted
+
+
+@router.post("/api/research/upload", response_class=JSONResponse)
+async def api_research_upload(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Upload, validate, extract, and persist a PDF, DOCX, or Markdown research document."""
+    from starlette.datastructures import UploadFile  # noqa: PLC0415
+
+    from erudios.ingest.research_files import (  # noqa: PLC0415
+        ResearchFileError,
+        ingest_research_upload,
+        read_upload_bytes,
+    )
+
+    form = await request.form()
+    uploaded = form.get("file")
+    if not isinstance(uploaded, UploadFile):
+        return JSONResponse({"ok": False, "error": "Missing file upload."}, status_code=400)
+
+    raw_conv_id = str(form.get("conversation_id", "")).strip()
+    conv_id: int | None = None
+    if raw_conv_id:
+        try:
+            conv_id = int(raw_conv_id)
+        except ValueError:
+            conv_id = None
+
+    try:
+        raw_bytes = await read_upload_bytes(uploaded)
+        ts = resolve_ts(request)
+        res = ingest_research_upload(
+            user_id=user["id"],
+            filename=uploaded.filename or "",
+            raw_bytes=raw_bytes,
+            content_type=uploaded.content_type,
+            now_iso=ts,
+        )
+        if conv_id is not None:
+            repo.set_research_upload_conversation(user["id"], res.doc_id, conv_id)
+        if not res.duplicate:
+            sync_tfidf_index()
+    except ResearchFileError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=exc.status_code)
+
+    upload_row = repo.get_research_upload_for_doc(user["id"], res.doc_id)
+    formatted = _format_research_uploads([upload_row])[0] if upload_row else {}
+
+    return JSONResponse(
+        content={
+            "ok": True,
+            "doc_id": res.doc_id,
+            "upload_id": res.upload_id,
+            "title": res.title,
+            "original_name": uploaded.filename or res.title,
+            "file_ext": res.file_ext,
+            "file_size_bytes": res.file_size_bytes,
+            "content_hash": res.content_hash,
+            "page_count": res.page_count,
+            "word_count": res.word_count,
+            "status": formatted.get("status", res.status),
+            "duplicate": res.duplicate,
+            "analysis": formatted.get("analysis"),
+            "analysis_error": formatted.get("analysis_error"),
+            "selected_topics": formatted.get("selected_topics", []),
+            "conversation_id": formatted.get("conversation_id"),
+        },
+        status_code=200 if res.duplicate else 201,
+    )
+
+
+@router.get("/api/research/uploads", response_class=JSONResponse)
+async def api_list_research_uploads(
+    user: dict = Depends(require_user),
+) -> JSONResponse:
+    """List research documents uploaded by the current user."""
+    rows = _format_research_uploads(repo.list_user_uploads(user["id"]))
+    return JSONResponse(content={"uploads": rows})
+
+
+@router.post("/api/research/{doc_id}/analyze", response_class=JSONResponse)
+async def api_research_analyze(
+    doc_id: str,
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Run (or return cached) structured LLM topic analysis for an owned upload."""
+    from erudios.rag.research_analysis import analyze_research_upload  # noqa: PLC0415
+
+    force = False
+    ctype = (request.headers.get("content-type") or "").lower()
+    if "application/json" in ctype:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                force = bool(body.get("force", False))
+        except Exception:
+            force = False
+    else:
+        try:
+            form = await request.form()
+            force = str(form.get("force", "")).strip().lower() in {"1", "true", "yes"}
+        except Exception:
+            force = False
+
+    outcome = analyze_research_upload(user["id"], doc_id, force=force)
+    if outcome.status == "not_found":
+        return JSONResponse(
+            content={"ok": False, "doc_id": doc_id, "status": "not_found", "error": outcome.error},
+            status_code=404,
+        )
+    if not outcome.ok or outcome.analysis is None:
+        return JSONResponse(
+            content={
+                "ok": False,
+                "doc_id": doc_id,
+                "status": outcome.status,
+                "model": outcome.model,
+                "error": outcome.error or "Document analysis failed.",
+            },
+            status_code=502,
+        )
+
+    upload_row = repo.get_research_upload_for_doc(user["id"], doc_id)
+    selected_topics: list[str] = []
+    if upload_row:
+        try:
+            parsed_sel = json.loads(upload_row["selected_topics_json"] or "[]")
+            if isinstance(parsed_sel, list):
+                selected_topics = parsed_sel
+        except Exception:
+            selected_topics = []
+
+    return JSONResponse(
+        content={
+            "ok": True,
+            "doc_id": doc_id,
+            "status": outcome.status,
+            "model": outcome.model,
+            "cached": outcome.cached,
+            "analysis": outcome.analysis.model_dump(),
+            "verified_evidence_count": outcome.analysis.verified_evidence_count,
+            "unverified_evidence_count": outcome.analysis.unverified_evidence_count,
+            "selected_topics": selected_topics,
+        },
+        status_code=200,
+    )
+
+
+@router.post("/api/research/{doc_id}/topics", response_class=JSONResponse)
+async def api_research_select_topics(
+    doc_id: str,
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Persist user-selected topics from an owned research document's analysis."""
+    upload_row = repo.get_research_upload_for_doc(user["id"], doc_id)
+    if upload_row is None:
+        return JSONResponse(
+            content={"ok": False, "error": "Uploaded document not found."},
+            status_code=404,
+        )
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse(content={"ok": False, "error": "Invalid JSON body."}, status_code=400)
+
+    raw_topics = payload.get("topics") if isinstance(payload, dict) else None
+    if not isinstance(raw_topics, list):
+        return JSONResponse(
+            content={"ok": False, "error": "Field 'topics' must be a list of strings."},
+            status_code=400,
+        )
+
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for t in raw_topics:
+        name = str(t or "").strip()[:120]
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            cleaned.append(name)
+        if len(cleaned) >= 10:
+            break
+
+    repo.save_research_selected_topics(user["id"], doc_id, cleaned)
+    return JSONResponse(
+        content={"ok": True, "doc_id": doc_id, "selected_topics": cleaned},
+        status_code=200,
+    )
+
+
+@router.post("/api/research/{doc_id}/discover", response_class=JSONResponse)
+async def api_research_discover(
+    doc_id: str,
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Generate focused search queries and discover external sources for a selected topic."""
+    from erudios.rag.research_discovery import discover_research_sources  # noqa: PLC0415
+
+    if repo.get_research_upload_for_doc(user["id"], doc_id) is None:
+        return JSONResponse(
+            content={"ok": False, "error": "Uploaded document not found."},
+            status_code=404,
+        )
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse(content={"ok": False, "error": "Invalid JSON body."}, status_code=400)
+
+    selected_topic = str((payload or {}).get("topic") or "").strip()
+    instructions = str((payload or {}).get("instructions") or "").strip()
+    if not selected_topic:
+        return JSONResponse(
+            content={"ok": False, "error": "Please select a topic before running discovery."},
+            status_code=400,
+        )
+
+    outcome = discover_research_sources(
+        user["id"],
+        doc_id,
+        selected_topic=selected_topic,
+        instructions=instructions,
+    )
+    if not outcome.ok:
+        return JSONResponse(
+            content={
+                "ok": False,
+                "origin_doc_id": doc_id,
+                "selected_topic": selected_topic,
+                "error": outcome.error or "Research discovery failed.",
+            },
+            status_code=502,
+        )
+
+    return JSONResponse(
+        content={
+            "ok": True,
+            "origin_doc_id": doc_id,
+            "selected_topic": outcome.selected_topic,
+            "objective": outcome.objective,
+            "queries": outcome.queries,
+            "sources": outcome.sources,
+        },
+        status_code=200,
+    )
+
+
+@router.post("/api/research/sources/{source_id}/save", response_class=JSONResponse)
+async def api_research_save_source(
+    source_id: int,
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Explicitly save a successfully extracted discovered source to the user's private library."""
+    from erudios.rag.research_discovery import save_discovered_source_to_library  # noqa: PLC0415
+
+    row = repo.get_discovery_source(user["id"], source_id)
+    if row is None:
+        return JSONResponse(
+            content={"ok": False, "error": "Discovered source not found."},
+            status_code=404,
+        )
+
+    outcome = save_discovered_source_to_library(
+        user["id"],
+        source_id,
+        now_iso=resolve_ts(request),
+    )
+    if not outcome.ok:
+        return JSONResponse(
+            content={"ok": False, "source_id": source_id, "error": outcome.error},
+            status_code=400,
+        )
+    return JSONResponse(
+        content={
+            "ok": True,
+            "source_id": source_id,
+            "saved_doc_id": outcome.saved_doc_id,
+            "duplicate": outcome.duplicate,
+        },
+        status_code=200 if outcome.duplicate else 201,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Personal Library Management (M5)
+# ---------------------------------------------------------------------------
+
+
+def _safe_unlink_upload(storage_path: str | None) -> bool:
+    """Delete an uploaded file on disk ONLY if strictly inside resolve_upload_dir()."""
+    if not storage_path:
+        return False
+    from erudios.ingest.research_files import resolve_upload_dir  # noqa: PLC0415
+
+    try:
+        upload_root = resolve_upload_dir().resolve()
+        candidate = Path(storage_path).resolve()
+        if not candidate.is_relative_to(upload_root):
+            return False
+        if candidate.is_file():
+            candidate.unlink()
+            return True
+    except Exception:
+        return False
+    return False
+
+
+@router.get("/library", response_class=HTMLResponse)
+async def library_page(
+    request: Request,
+    user: dict = Depends(require_user),
+) -> HTMLResponse:
+    """Render the user's personal Research Library (uploads + saved discovered sources)."""
+    csrf = get_or_create_csrf_token(request)
+    qparams = request.query_params
+    query = qparams.get("q", "").strip()
+    filter_type = qparams.get("type", "").strip().lower()
+    filter_origin = qparams.get("origin", "").strip().lower()
+    filter_status = qparams.get("status", "").strip().lower()
+
+    all_items = repo.list_user_library_items(user["id"])
+
+    filtered: list[dict[str, Any]] = []
+    q_low = query.lower()
+    for item in all_items:
+        if q_low:
+            haystack = " ".join(
+                [
+                    item["title"],
+                    item["source"],
+                    item["provenance"],
+                    " ".join(item["topics"]),
+                    item["original_name"],
+                ]
+            ).lower()
+            if q_low not in haystack:
+                continue
+        if filter_type and item["doc_type"].lower() != filter_type:
+            continue
+        if filter_origin and item["origin_kind"].lower() != filter_origin:
+            continue
+        if filter_status and item["analysis_status"].lower() != filter_status:
+            continue
+        filtered.append(item)
+
+    page_size = 15
+    try:
+        page = max(1, int(qparams.get("page", "1")))
+    except ValueError:
+        page = 1
+    total_items = len(filtered)
+    total_pages = max(1, (total_items + page_size - 1) // page_size)
+    page = min(page, total_pages)
+    start = (page - 1) * page_size
+    paged_items = filtered[start : start + page_size]
+
+    available_types = sorted({it["doc_type"] for it in all_items if it["doc_type"]})
+    available_statuses = sorted({it["analysis_status"] for it in all_items if it["analysis_status"]})
+
+    resp = templates.TemplateResponse(
+        request=request,
+        name="library.html",
+        context={
+            "user": user,
+            "items": paged_items,
+            "total_all": len(all_items),
+            "total_filtered": total_items,
+            "page": page,
+            "total_pages": total_pages,
+            "query": query,
+            "filter_type": filter_type,
+            "filter_origin": filter_origin,
+            "filter_status": filter_status,
+            "available_types": available_types,
+            "available_statuses": available_statuses,
+            "notice": qparams.get("msg", "").strip() or None,
+            "error": qparams.get("error", "").strip() or None,
+            "csrf_token": csrf,
+            "current_page": "library",
+        },
+    )
+    set_csrf_cookie(resp, csrf)
+    return resp
+
+
+@router.post("/library/{doc_id}/delete")
+async def library_delete_form(
+    doc_id: str,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> RedirectResponse:
+    """Form-based deletion of a user-owned library document."""
+    from urllib.parse import urlencode  # noqa: PLC0415
+
+    deleted, storage_path, err = repo.delete_user_library_doc(user["id"], doc_id)
+    if not deleted:
+        return RedirectResponse(
+            url=f"/library?{urlencode({'error': err or 'Could not delete document.'})}",
+            status_code=303,
+        )
+    _safe_unlink_upload(storage_path)
+    return RedirectResponse(
+        url=f"/library?{urlencode({'msg': 'Document deleted from your library.'})}",
+        status_code=303,
+    )
+
+
+@router.delete("/api/library/{doc_id}", response_class=JSONResponse)
+async def api_library_delete(
+    doc_id: str,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """JSON API deletion of a user-owned library document."""
+    deleted, storage_path, err = repo.delete_user_library_doc(user["id"], doc_id)
+    if not deleted:
+        return JSONResponse(
+            content={"ok": False, "error": err or "Document not found."},
+            status_code=404,
+        )
+    file_removed = _safe_unlink_upload(storage_path)
+    return JSONResponse(
+        content={"ok": True, "doc_id": doc_id, "file_removed": file_removed},
+        status_code=200,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Dynamic Topic Discovery & Academic Search API (M6)
+# ---------------------------------------------------------------------------
+
+
+@router.post("/api/research/sessions", response_class=JSONResponse)
+async def api_research_create_session(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Run dynamic topic extraction + academic & web search for any research question."""
+    from erudios.rag.unified_research import run_unified_research  # noqa: PLC0415
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Invalid JSON body."}, status_code=400)
+
+    question = str((payload or {}).get("question") or "").strip()
+    if not question:
+        return JSONResponse({"ok": False, "error": "Research question must not be empty."}, status_code=400)
+
+    origin_doc_id = str((payload or {}).get("origin_doc_id") or "").strip() or None
+    instructions = str((payload or {}).get("instructions") or "").strip()
+    raw_providers = (payload or {}).get("providers")
+    providers = [str(p) for p in raw_providers] if isinstance(raw_providers, list) and raw_providers else None
+
+    outcome = run_unified_research(
+        user["id"],
+        question,
+        origin_doc_id=origin_doc_id,
+        instructions=instructions,
+        providers=providers,
+    )
+    if not outcome.ok:
+        return JSONResponse(
+            content={"ok": False, "error": outcome.error or "Research discovery failed."},
+            status_code=502,
+        )
+
+    return JSONResponse(
+        content={
+            "ok": True,
+            "session_id": outcome.session_id,
+            "research_question": outcome.research_question,
+            "main_topic": outcome.main_topic,
+            "dynamic_topics": outcome.dynamic_topics,
+            "queries": outcome.queries,
+            "sources": outcome.sources,
+            "provider_status": outcome.provider_status,
+            "scholar_url": outcome.scholar_url,
+        },
+        status_code=201,
+    )
+
+
+@router.post("/api/research/session-sources/{source_id}/save", response_class=JSONResponse)
+async def api_research_save_session_source(
+    source_id: int,
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Explicitly save a discovered academic/web session source into the user's Library."""
+    from erudios.rag.unified_research import save_session_source_to_library  # noqa: PLC0415
+
+    row = repo.get_research_session_source(user["id"], source_id)
+    if row is None:
+        return JSONResponse({"ok": False, "error": "Source not found."}, status_code=404)
+
+    outcome = save_session_source_to_library(
+        user["id"],
+        source_id,
+        now_iso=resolve_ts(request),
+    )
+    if not outcome.ok:
+        return JSONResponse({"ok": False, "error": outcome.error}, status_code=400)
+    return JSONResponse(
+        content={
+            "ok": True,
+            "source_id": source_id,
+            "saved_doc_id": outcome.saved_doc_id,
+            "duplicate": outcome.duplicate,
+        },
+        status_code=200 if outcome.duplicate else 201,
+    )
+
+
+@router.post("/api/research/topics/add-interest", response_class=JSONResponse)
+async def api_research_add_interest(
+    request: Request,
+    user: dict = Depends(require_user),
+    _csrf: None = Depends(verify_csrf),
+) -> JSONResponse:
+    """Explicitly add a taxonomy-supported discovered topic to My Interests."""
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Invalid JSON body."}, status_code=400)
+
+    slug = str((payload or {}).get("taxonomy_slug") or "").strip().lower()
+    valid_slugs = {t["slug"] for t in _load_taxonomy()}
+    if not slug or slug not in valid_slugs:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "Topic is outside the 25-topic personal interest taxonomy and cannot be added to My Interests.",
+            },
+            status_code=400,
+        )
+    repo.add_onboarding_interest(user["id"], slug)
+    return JSONResponse({"ok": True, "added_slug": slug}, status_code=200)
+
 

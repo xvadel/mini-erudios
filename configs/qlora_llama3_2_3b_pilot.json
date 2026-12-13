@@ -1,0 +1,65 @@
+{
+  "pilot_name": "erudios-llama3.2-3b-qlora-pilot-v1",
+  "status": "prepared_not_executed",
+  "base_model": "meta-llama/Llama-3.2-3B-Instruct",
+  "environment": {
+    "target_os": "WSL2 Ubuntu (Default Version 2)",
+    "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+    "vram_total_mib": 6144,
+    "isolated_venv_path": "~/.venvs/erudios-qlora"
+  },
+  "dataset": {
+    "train_file": "data/llm_training/train_approved.v1.jsonl",
+    "val_file": "data/llm_training/val_approved.v1.jsonl",
+    "eval_isolated_file": "data/llm_benchmark/eval_tasks.v1.jsonl",
+    "split_seed": 42,
+    "group_aware_split": true
+  },
+  "quantization": {
+    "load_in_4bit": true,
+    "bnb_4bit_quant_type": "nf4",
+    "bnb_4bit_use_double_quant": true,
+    "bnb_4bit_compute_dtype": "bfloat16"
+  },
+  "lora": {
+    "r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "bias": "none",
+    "task_type": "CAUSAL_LM",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ]
+  },
+  "training": {
+    "per_device_train_batch_size": 1,
+    "per_device_eval_batch_size": 1,
+    "gradient_accumulation_steps": 16,
+    "gradient_checkpointing": true,
+    "max_seq_length": 512,
+    "max_seq_length_upper_bound": 1024,
+    "num_train_epochs": 1,
+    "learning_rate": 0.0002,
+    "lr_scheduler_type": "cosine",
+    "warmup_ratio": 0.05,
+    "optim": "paged_adamw_8bit",
+    "bf16": true,
+    "logging_steps": 5,
+    "eval_strategy": "steps",
+    "eval_steps": 10,
+    "save_strategy": "epoch",
+    "seed": 42,
+    "output_dir": "~/erudios-qlora-runs/llama3_2_3b_pilot"
+  },
+  "memory_monitoring": {
+    "log_cuda_memory": true,
+    "vram_budget_mib": 5600,
+    "empty_cache_steps": 10
+  }
+}

@@ -1,42 +1,41 @@
-/* Page styles for onboarding.html */
+/* Page styles for onboarding.html — M4 Research SaaS Design */
 .onboarding-intro {
+  font-size: 0.94rem;
   color: var(--text-secondary);
   margin-bottom: 1.5rem;
 }
 
 .onboarding-section-title {
   font-size: 1rem;
-  font-weight: 600;
-  margin-bottom: 0.6rem;
+  font-weight: 700;
   color: var(--text-primary);
+  margin: 1.35rem 0 0.65rem;
 }
 
 .pill-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-bottom: 1.5rem;
+  gap: 0.5rem;
 }
 
 .pill-option {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  background: var(--bg-glass);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  border: 1.5px solid var(--border-subtle);
+  gap: 0.42rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
-  padding: 0.42rem 1rem;
-  cursor: pointer;
-  font-size: 0.9rem;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.86rem;
   font-weight: 500;
   color: var(--text-body);
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .pill-option:hover {
   border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .pill-option:has(input:checked) {
@@ -47,22 +46,20 @@
 }
 
 .pill-option input {
-  width: auto;
-  margin: 0;
+  width: auto !important;
+  margin: 0 !important;
+  accent-color: var(--accent);
 }
 
 .onboarding-actions {
   display: flex;
   align-items: center;
   gap: 1rem;
+  margin-top: 2rem;
 }
 
 .onboarding-skip {
-  font-size: 0.9rem;
-  color: var(--text-muted);
-  text-decoration: none;
-}
-
-.onboarding-skip:hover {
-  text-decoration: underline;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  font-weight: 500;
 }

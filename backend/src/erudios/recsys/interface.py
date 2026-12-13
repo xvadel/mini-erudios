@@ -123,7 +123,7 @@ class RecencyBaseline:
 
         muted_topics = repo.get_muted_topics(user_id) if hasattr(repo, "get_muted_topics") else set()
 
-        rows = repo.list_docs(limit=5000, order_by="published_at DESC")
+        rows = repo.list_docs(limit=5000, order_by="published_at DESC", user_id=user_id)
         candidates = []
         for row in rows:
             doc_id = str(row["id"])
@@ -209,7 +209,7 @@ class ContentBasedRecommender:
                 if ev["type"] in INTERACTION_EVENT_TYPES
             }
 
-            rows = repo.list_docs(limit=5000)
+            rows = repo.list_docs(limit=5000, user_id=user_id)
             candidates = []
             for row in rows:
                 doc_id = str(row["id"])

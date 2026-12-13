@@ -61,25 +61,37 @@ def _load_corpus_text_map(corpus_dir: Path | None = None) -> dict[str, str]:
 
 def load_library_documents(
     *,
+    user_id: int | None = None,
     corpus_dir: Path | None = None,
     doc_texts: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Load stored SQLite documents enriched with full text from corpus JSONL."""
-    rows = repo.list_docs(limit=5000)
+    """Load stored SQLite documents hydrated with doc_contents and corpus JSONL text."""
+    rows = repo.list_docs_with_contents(user_id=user_id, limit=5000)
     corpus_texts = _load_corpus_text_map(corpus_dir=corpus_dir)
-    if doc_texts:
-        corpus_texts.update(doc_texts)
 
     docs: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
     for row in rows:
         d = dict(row)
         doc_id = str(d.get("id", ""))
+        if not doc_id or doc_id in seen_ids:
+            continue
+        seen_ids.add(doc_id)
+
         if isinstance(d.get("topics"), str):
             try:
                 d["topics"] = json.loads(d["topics"])
             except (json.JSONDecodeError, TypeError):
                 d["topics"] = []
-        if not d.get("text") and doc_id in corpus_texts:
+
+        db_content = str(d.pop("content", "") or "")
+        d.pop("summary", None)
+
+        if doc_texts and doc_id in doc_texts:
+            d["text"] = doc_texts[doc_id]
+        elif not d.get("text") and db_content:
+            d["text"] = db_content
+        elif not d.get("text") and doc_id in corpus_texts:
             d["text"] = corpus_texts[doc_id]
         docs.append(d)
     return docs
@@ -210,6 +222,8 @@ def retrieve_relevant_chunks(
     top_k: int = 5,
     max_chunks_per_doc: int = 2,
     min_relevance: float = 0.08,
+    scoped_doc_ids: set[str] | None = None,
+    focus_topic: str | None = None,
 ) -> list[RetrievedChunk]:
     """
     Retrieve top-k personalized document chunks for *question*.
@@ -224,12 +238,20 @@ def retrieve_relevant_chunks(
     library_docs = (
         docs
         if docs is not None
-        else load_library_documents(corpus_dir=corpus_dir, doc_texts=doc_texts)
+        else load_library_documents(
+            user_id=user_id,
+            corpus_dir=corpus_dir,
+            doc_texts=doc_texts,
+        )
     )
+    if scoped_doc_ids is not None:
+        library_docs = [d for d in library_docs if str(d.get("id", "")) in scoped_doc_ids]
     if not library_docs:
         return []
 
     retrieval_query = build_retrieval_query(question, history=history)
+    if focus_topic and focus_topic.strip():
+        retrieval_query = f"{retrieval_query} {retrieval_query} {focus_topic.strip()}"
     query_tokens = _tokenize_content(retrieval_query)
     if not query_tokens:
         return []

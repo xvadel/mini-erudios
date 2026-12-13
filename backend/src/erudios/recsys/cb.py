@@ -692,9 +692,10 @@ def recommend_cb(
         }
 
     # Candidate doc_ids and their row indices in the matrix
+    hidden_ids = repo.get_hidden_doc_ids(user_id)
     doc_id_to_idx = {did: idx for idx, did in enumerate(index.doc_ids)}
     candidate_ids = [
-        doc_id for doc_id in index.doc_ids if doc_id not in seen
+        doc_id for doc_id in index.doc_ids if doc_id not in seen and doc_id not in hidden_ids
     ]
 
     # Exclude candidates whose topic tags are all muted

@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from erudios.db import repo
-from erudios.llm.client import LLMClient, make_client
+from erudios.llm.client import LLMClient, OllamaError, make_client, structured_response_format
 from erudios.rag.retriever import RetrievedChunk, retrieve_relevant_chunks
 
 MAX_HISTORY_MESSAGES = 6
@@ -29,6 +29,7 @@ class SourceCitation:
     url: str
     relevance: float
     topics: list[str] = field(default_factory=list)
+    source_kind: str = "library"  # uploaded_paper | discovered_source | library
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -83,14 +84,37 @@ Return ONLY a valid JSON object with this exact shape:
 {
   "answer": "<markdown or plain text answer>",
   "cited_document_ids": ["<exact document_id from library_context>"],
-  "knowledge_usage": "library | general | combined"
-}"""
+  "knowledge_usage": "library"
+}
+
+Allowed values for "knowledge_usage" (choose EXACTLY ONE string, NEVER output "library|general|combined"):
+- "library"  : answered purely from <library_context>
+- "combined" : answered using both <library_context> and general knowledge
+- "general"  : no relevant sources in <library_context>, answered from general knowledge with cited_document_ids: []"""
+
+
+def _source_kind_for_doc(
+    doc_id: str,
+    origin_doc_id: str | None = None,
+    discovered_doc_ids: set[str] | None = None,
+    academic_doc_ids: set[str] | None = None,
+) -> str:
+    if origin_doc_id and doc_id == origin_doc_id:
+        return "uploaded_paper"
+    if academic_doc_ids and doc_id in academic_doc_ids:
+        return "academic_paper"
+    if discovered_doc_ids and doc_id in discovered_doc_ids:
+        return "discovered_source"
+    return "library"
 
 
 def assemble_context(
     chunks: list[RetrievedChunk],
     *,
     max_chars: int = MAX_CONTEXT_CHARS,
+    origin_doc_id: str | None = None,
+    discovered_doc_ids: set[str] | None = None,
+    academic_doc_ids: set[str] | None = None,
 ) -> str:
     """Format retrieved chunks into a bounded structured context block."""
     if not chunks:
@@ -102,8 +126,15 @@ def assemble_context(
     for item in chunks:
         c = item.chunk
         topics_str = ", ".join(c.topics) if c.topics else "none"
+        skind = _source_kind_for_doc(
+            c.document_id,
+            origin_doc_id,
+            discovered_doc_ids,
+            academic_doc_ids,
+        )
         entry = (
             f"<source document_id=\"{c.document_id}\" "
+            f"source_kind=\"{skind}\" "
             f"title=\"{c.title}\" "
             f"url=\"{c.url}\" "
             f"topics=\"{topics_str}\" "
@@ -117,6 +148,7 @@ def assemble_context(
                 truncated_text = c.text[:remaining].rstrip() + "..."
                 entry = (
                     f"<source document_id=\"{c.document_id}\" "
+                    f"source_kind=\"{skind}\" "
                     f"title=\"{c.title}\" "
                     f"url=\"{c.url}\" "
                     f"topics=\"{topics_str}\" "
@@ -166,6 +198,10 @@ def build_rag_messages(
     *,
     history: list[dict[str, Any]] | None = None,
     interest_topics: list[str] | None = None,
+    focus_topic: str | None = None,
+    origin_doc_id: str | None = None,
+    discovered_doc_ids: set[str] | None = None,
+    academic_doc_ids: set[str] | None = None,
 ) -> list[dict[str, str]]:
     """Assemble bounded OpenAI chat messages with system rules, history, and context."""
     messages: list[dict[str, str]] = [{"role": "system", "content": _SYSTEM_PROMPT}]
@@ -173,11 +209,21 @@ def build_rag_messages(
     if history:
         messages.extend(_trim_history(history))
 
-    context_block = assemble_context(chunks)
-    interests_line = (
-        f"User declared/active interests: {', '.join(sorted(interest_topics))}\n"
-        if interest_topics
+    context_block = assemble_context(
+        chunks,
+        origin_doc_id=origin_doc_id,
+        discovered_doc_ids=discovered_doc_ids,
+        academic_doc_ids=academic_doc_ids,
+    )
+    focus_line = (
+        f"Active research topic focus: {focus_topic.strip()}\n"
+        if focus_topic and focus_topic.strip()
         else ""
+    )
+    interests_line = (
+        f"{focus_line}User declared/active interests: {', '.join(sorted(interest_topics))}\n"
+        if interest_topics
+        else focus_line
     )
     user_payload = (
         f"{interests_line}"
@@ -204,6 +250,10 @@ def _extract_json_block(raw: str) -> str:
 def _parse_and_validate_response(
     raw_reply: str,
     chunks: list[RetrievedChunk],
+    *,
+    origin_doc_id: str | None = None,
+    discovered_doc_ids: set[str] | None = None,
+    academic_doc_ids: set[str] | None = None,
 ) -> tuple[str, list[SourceCitation], Literal["library", "general", "combined"]]:
     """Validate LLM JSON and cross-check all citations against retrieved chunks."""
     retrieved_by_id: dict[str, RetrievedChunk] = {}
@@ -253,6 +303,12 @@ def _parse_and_validate_response(
                     url=rc.chunk.url,
                     relevance=rc.relevance,
                     topics=list(rc.chunk.topics),
+                    source_kind=_source_kind_for_doc(
+                        rc.chunk.document_id,
+                        origin_doc_id,
+                        discovered_doc_ids,
+                        academic_doc_ids,
+                    ),
                 )
             )
 
@@ -273,6 +329,12 @@ def _parse_and_validate_response(
                     url=rc.chunk.url,
                     relevance=rc.relevance,
                     topics=list(rc.chunk.topics),
+                    source_kind=_source_kind_for_doc(
+                        rc.chunk.document_id,
+                        origin_doc_id,
+                        discovered_doc_ids,
+                        academic_doc_ids,
+                    ),
                 )
             )
         valid_sources.sort(key=lambda s: (-s.relevance, s.document_id))
@@ -285,6 +347,8 @@ def _parse_and_validate_response(
 
 
 def _friendly_llm_error(exc: Exception) -> str:
+    if isinstance(exc, OllamaError):
+        return str(exc)
     msg = str(exc)
     if "LLM_API_KEY is not set" in msg:
         return (
@@ -303,6 +367,10 @@ def answer_question(
     docs: list[dict[str, Any]] | None = None,
     corpus_dir: Path | None = None,
     doc_texts: dict[str, str] | None = None,
+    research_doc_id: str | None = None,
+    research_session_id: int | None = None,
+    focus_topic: str | None = None,
+    scope_mode: Literal["session_only", "hybrid"] = "hybrid",
     now_iso: str | None = None,
 ) -> RAGResponse:
     """
@@ -347,6 +415,22 @@ def answer_question(
         now_iso=now_iso,
     )
 
+    origin_id: str | None = None
+    discovered_ids: set[str] = set()
+    academic_ids: set[str] = set()
+    scoped_ids: set[str] | None = None
+    if research_session_id is not None:
+        s_origin, s_acad, s_web = repo.get_unified_session_doc_scopes(user_id, research_session_id)
+        origin_id = s_origin
+        academic_ids = s_acad
+        discovered_ids = s_web
+        if scope_mode == "session_only":
+            scoped_ids = ({origin_id} if origin_id else set()) | academic_ids | discovered_ids
+    elif research_doc_id:
+        origin_id, discovered_ids = repo.get_research_session_doc_scopes(user_id, research_doc_id)
+        if origin_id is not None and scope_mode == "session_only":
+            scoped_ids = {origin_id, *discovered_ids}
+
     retrieved = retrieve_relevant_chunks(
         user_id=user_id,
         question=clean_question,
@@ -354,6 +438,8 @@ def answer_question(
         docs=docs,
         corpus_dir=corpus_dir,
         doc_texts=doc_texts,
+        scoped_doc_ids=scoped_ids,
+        focus_topic=focus_topic,
     )
 
     muted = repo.get_muted_topics(user_id)
@@ -368,11 +454,20 @@ def answer_question(
         retrieved,
         history=history,
         interest_topics=user_interests,
+        focus_topic=focus_topic,
+        origin_doc_id=origin_id,
+        discovered_doc_ids=discovered_ids,
+        academic_doc_ids=academic_ids,
     )
 
     try:
         client = llm_client if llm_client is not None else make_client()
-        raw_reply = client.complete(messages, temperature=0.2, max_tokens=900)
+        raw_reply = client.complete(
+            messages,
+            temperature=0.2,
+            max_tokens=900,
+            response_format=structured_response_format(_LLMRAGPayload, "rag_answer"),
+        )
     except Exception as exc:
         err_msg = _friendly_llm_error(exc)
         repo.add_chat_message(
@@ -398,6 +493,9 @@ def answer_question(
     answer_text, valid_sources, knowledge_usage = _parse_and_validate_response(
         raw_reply,
         retrieved,
+        origin_doc_id=origin_id,
+        discovered_doc_ids=discovered_ids,
+        academic_doc_ids=academic_ids,
     )
 
     repo.add_chat_message(

@@ -131,15 +131,19 @@ def _fallback_like_search(
     tokens: list[str],
     norm_phrase: str,
     limit: int,
+    user_id: int | None = None,
 ) -> list[tuple[dict[str, Any], float, str, list[str]]]:
     """Fallback search if SQLite build lacks FTS5."""
     conn = repo.get_conn()
+    vis_sql, vis_params = repo.doc_visibility_sql("d", user_id)
     rows = conn.execute(
-        """
+        f"""
         SELECT d.*, COALESCE(c.summary, '') AS summary, COALESCE(c.content, '') AS content
         FROM docs d
         LEFT JOIN doc_contents c ON c.doc_id = d.id
-        """
+        WHERE {vis_sql}
+        """,  # noqa: S608
+        vis_params,
     ).fetchall()
     scored: list[tuple[dict[str, Any], float, str, list[str]]] = []
     for r in rows:
@@ -189,6 +193,7 @@ def search_library(
     *,
     constraints: list[Any] | None = None,
     limit: int = 30,
+    user_id: int | None = None,
 ) -> list[dict[str, Any]]:
     """
     Full-text search across stored library documents without taxonomy dependency.
@@ -206,7 +211,12 @@ def search_library(
     raw_candidates: list[tuple[dict[str, Any], float, str, list[str]]] = []
 
     if not repo.has_fts5():
-        raw_candidates = _fallback_like_search(tokens, norm_phrase, limit=max(limit * 3, 60))
+        raw_candidates = _fallback_like_search(
+            tokens,
+            norm_phrase,
+            limit=max(limit * 3, 60),
+            user_id=user_id,
+        )
     else:
         conn = repo.get_conn()
         seen_ids: set[str] = set()
@@ -219,7 +229,8 @@ def search_library(
         for match_expr, is_and_query in queries_to_run:
             if len(raw_candidates) >= fetch_limit:
                 break
-            sql = """
+            vis_sql, vis_params = repo.doc_visibility_sql("d", user_id)
+            sql = f"""
                 SELECT d.*,
                        COALESCE(c.summary, '') AS summary,
                        COALESCE(c.content, '') AS content,
@@ -228,11 +239,11 @@ def search_library(
                 FROM docs_fts
                 JOIN docs d ON d.id = docs_fts.doc_id
                 LEFT JOIN doc_contents c ON c.doc_id = d.id
-                WHERE docs_fts MATCH ?
+                WHERE docs_fts MATCH ? AND {vis_sql}
                 ORDER BY bm25_score ASC, d.id ASC
                 LIMIT ?
-            """
-            rows = conn.execute(sql, (match_expr, fetch_limit)).fetchall()
+            """  # noqa: S608
+            rows = conn.execute(sql, (match_expr, *vis_params, fetch_limit)).fetchall()
             for r in rows:
                 did = str(r["id"])
                 if did in seen_ids:

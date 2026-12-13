@@ -2,8 +2,44 @@
 {% block title %}My Interests — erudios{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/interests.css">{% endblock %}
 {% block content %}
-<h1>My Interests</h1>
-<p class="interests-intro">Scrutable user profile: topics inferred from your reading behaviour and onboarding selections. Muted topics suppress related recommendations.</p>
+<div class="page-header">
+  <div>
+    <h1>My Interests</h1>
+    <p class="page-subtitle">Your scrutable user profile: inspect onboarding selections, inferred reading interests, and muted topics.</p>
+  </div>
+  <a href="/onboarding" class="btn btn-secondary btn-sm">Update Onboarding Topics</a>
+</div>
+
+<div class="interests-explainer-grid">
+  <div class="explainer-item">
+    <strong>Onboarding</strong>
+    <span>Topics you explicitly chose during signup or onboarding.</span>
+  </div>
+  <div class="explainer-item">
+    <strong>Inferred</strong>
+    <span>Topics automatically strengthened from your opens, saves, reads, and ratings.</span>
+  </div>
+  <div class="explainer-item">
+    <strong>Activity Weight</strong>
+    <span>Relative signal strength used to personalize your feed recommendations.</span>
+  </div>
+</div>
+
+{% if available_topics %}
+<div class="card interests-add-card">
+  <form method="post" action="/interests/add" class="interests-add-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+    <label for="add-topic-select" class="interests-add-label">Add Selected Interest</label>
+    <select id="add-topic-select" name="topic" required>
+      <option value="">Choose a topic from the taxonomy...</option>
+      {% for t in available_topics %}
+      <option value="{{ t.slug }}">{{ t.label }} ({{ t.slug }})</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary btn-sm">Add Interest</button>
+  </form>
+</div>
+{% endif %}
 
 {% if muted_topics %}
 <div class="card muted-card">
@@ -15,7 +51,7 @@
       <form method="post" action="/interests/unmute" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
         <input type="hidden" name="topic" value="{{ topic }}">
-        <button type="submit" class="chip-remove-btn" title="Unmute topic">×</button>
+        <button type="submit" class="chip-remove-btn" title="Unmute {{ topic }}" aria-label="Unmute {{ topic }}">×</button>
       </form>
     </span>
     {% endfor %}
@@ -24,53 +60,101 @@
 {% endif %}
 
 {% if topics %}
-<div class="card">
-  <h2>Inferred & Selected Topics</h2>
-  <table class="interests-table">
-    <thead>
-      <tr>
-        <th>Topic</th>
-        <th>Source</th>
-        <th>Activity Weight</th>
-        <th class="col-action">Action</th>
-      </tr>
-    </thead>
-    <tbody>
-    {% for item in topics %}
-    <tr class="{% if item.is_muted %}is-muted{% endif %}">
-      <td>
-        <span class="chip {% if item.is_muted %}chip-muted{% endif %}">{{ item.topic }}</span>
-      </td>
-      <td class="topic-source">{{ item.source }}</td>
-      <td class="topic-weight">{{ "%.1f"|format(item.weight) }}</td>
-      <td class="col-action">
-        {% if item.is_muted %}
-        <form method="post" action="/interests/unmute" class="inline-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
-          <input type="hidden" name="topic" value="{{ item.topic }}">
-          <button type="submit" class="btn btn-secondary btn-sm">Unmute</button>
-        </form>
-        {% else %}
-        <form method="post" action="/interests/mute" class="inline-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
-          <input type="hidden" name="topic" value="{{ item.topic }}">
-          <button type="submit" class="btn btn-danger btn-sm">Mute</button>
-        </form>
-        {% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
+  {% set onboarding_items = topics | selectattr("source", "equalto", "onboarding") | list %}
+  {% set inferred_items = topics | rejectattr("source", "equalto", "onboarding") | list %}
+
+  <div class="card interests-filter-bar">
+    <input type="search" id="interest-search-input" class="interest-search-input" placeholder="Filter your topics by name..." aria-label="Filter topics">
+  </div>
+
+  {% if onboarding_items %}
+  <section class="card interest-section" data-interest-section>
+    <div class="section-head">
+      <h2>Selected / Onboarding Interests</h2>
+      <span class="meta-pill">{{ onboarding_items|length }} topics</span>
+    </div>
+    <div class="interest-grid">
+      {% for item in onboarding_items %}
+      <div class="interest-card {% if item.is_muted %}is-muted{% endif %}" data-topic-name="{{ item.topic | lower }}">
+        <div class="interest-card-top">
+          <span class="chip {% if item.is_muted %}chip-muted{% endif %}">{{ item.topic }}</span>
+          <span class="interest-weight-pill">weight {{ "%.1f"|format(item.weight) }}</span>
+        </div>
+        <div class="interest-card-bottom">
+          <span class="interest-source-label">onboarding</span>
+          <div class="interest-card-actions">
+            {% if item.is_muted %}
+            <form method="post" action="/interests/unmute" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+              <input type="hidden" name="topic" value="{{ item.topic }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Unmute</button>
+            </form>
+            {% else %}
+            <form method="post" action="/interests/mute" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+              <input type="hidden" name="topic" value="{{ item.topic }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Mute</button>
+            </form>
+            {% endif %}
+            <form method="post" action="/interests/remove" class="inline-form"
+                  onsubmit="return confirm('Remove \'{{ item.topic }}\' from your selected onboarding interests?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+              <input type="hidden" name="topic" value="{{ item.topic }}">
+              <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if inferred_items %}
+  <section class="card interest-section" data-interest-section>
+    <div class="section-head">
+      <h2>Inferred Interests</h2>
+      <span class="meta-pill">{{ inferred_items|length }} topics</span>
+    </div>
+    <div class="interest-grid">
+      {% for item in inferred_items %}
+      <div class="interest-card {% if item.is_muted %}is-muted{% endif %}" data-topic-name="{{ item.topic | lower }}">
+        <div class="interest-card-top">
+          <span class="chip {% if item.is_muted %}chip-muted{% endif %}">{{ item.topic }}</span>
+          <span class="interest-weight-pill">weight {{ "%.1f"|format(item.weight) }}</span>
+        </div>
+        <div class="interest-card-bottom">
+          <span class="interest-source-label">{{ item.source }}</span>
+          {% if item.is_muted %}
+          <form method="post" action="/interests/unmute" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+            <input type="hidden" name="topic" value="{{ item.topic }}">
+            <button type="submit" class="btn btn-secondary btn-sm">Unmute</button>
+          </form>
+          {% else %}
+          <form method="post" action="/interests/mute" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+            <input type="hidden" name="topic" value="{{ item.topic }}">
+            <button type="submit" class="btn btn-danger btn-sm">Mute</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 {% else %}
-<div class="card"><p>No topic interests yet. <a href="/onboarding">Set onboarding interests</a> or start reading.</p></div>
+<div class="card empty-state">
+  <h2>No topic interests yet</h2>
+  <p><a href="/onboarding">Set onboarding interests</a> or start reading documents to build your personalized profile.</p>
+</div>
 {% endif %}
 
 {% if top_terms %}
 <div class="card">
   <h2>Top Inferred Profile Terms (TF-IDF Space)</h2>
-  <p class="terms-help">Terms with highest Rocchio centroid coordinates across your reading history.</p>
+  <p class="terms-help">Terms with the highest Rocchio centroid coordinates across your positive reading history.</p>
   <div class="terms-cloud">
     {% for term, weight in top_terms %}
     <span class="chip term-chip">
@@ -80,5 +164,20 @@
   </div>
 </div>
 {% endif %}
+{% endblock %}
 
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const input = document.getElementById('interest-search-input');
+  if (!input) return;
+  input.addEventListener('input', function () {
+    const q = input.value.trim().toLowerCase();
+    document.querySelectorAll('.interest-card').forEach(function (card) {
+      const name = card.getAttribute('data-topic-name') || '';
+      card.style.display = (!q || name.includes(q)) ? '' : 'none';
+    });
+  });
+});
+</script>
 {% endblock %}

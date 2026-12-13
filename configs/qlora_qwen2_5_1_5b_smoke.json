@@ -1,0 +1,47 @@
+{
+  "pilot_name": "erudios-qwen2.5-1.5b-qlora-fallback-smoke",
+  "status": "fallback_smoke_test_only",
+  "is_fallback_smoke_test": true,
+  "intended_target_model": "meta-llama/Llama-3.2-3B-Instruct",
+  "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "dataset": {
+    "train_file": "data/llm_training/train_approved.v1.jsonl",
+    "sample_count": 16
+  },
+  "quantization": {
+    "load_in_4bit": true,
+    "bnb_4bit_quant_type": "nf4",
+    "bnb_4bit_use_double_quant": true,
+    "bnb_4bit_compute_dtype": "bfloat16"
+  },
+  "lora": {
+    "r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "bias": "none",
+    "task_type": "CAUSAL_LM",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ]
+  },
+  "training": {
+    "per_device_train_batch_size": 1,
+    "gradient_accumulation_steps": 16,
+    "gradient_checkpointing": true,
+    "max_seq_length": 512,
+    "max_steps": 1,
+    "learning_rate": 0.0002,
+    "optim": "paged_adamw_8bit",
+    "bf16": true,
+    "logging_steps": 1,
+    "save_strategy": "no",
+    "seed": 42,
+    "output_dir": "~/erudios-qlora-runs/qwen2_5_1_5b_smoke"
+  }
+}

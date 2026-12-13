@@ -1,0 +1,121 @@
+/* Page styles for library.html — M5 Research Library */
+
+.library-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.library-alert {
+  padding: 0.72rem 1rem;
+  border-radius: var(--radius-sm);
+  margin-bottom: 1rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.library-alert-success {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+}
+
+.library-filter-card {
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.15rem;
+}
+
+.library-filter-grid {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(3, minmax(130px, 1fr)) auto;
+  gap: 0.65rem;
+  align-items: end;
+}
+
+.library-filter-grid label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.library-filter-grid input,
+.library-filter-grid select {
+  margin: 0.15rem 0 0 !important;
+  padding: 0.42rem 0.65rem !important;
+  font-size: 0.85rem !important;
+}
+
+.library-filter-actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.library-item-card {
+  margin-bottom: 0;
+}
+
+.library-item-title {
+  font-size: 1.12rem;
+  margin: 0.2rem 0 0.25rem;
+}
+
+.library-status-chip {
+  font-size: 0.7rem;
+  text-transform: capitalize;
+}
+
+.library-status-chip.status-analyzed,
+.library-status-chip.status-saved_source {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.library-status-chip.status-failed {
+  background: var(--danger-chip-bg);
+  color: var(--danger-chip-text);
+  border-color: var(--danger-border);
+}
+
+.library-item-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.library-delete-form {
+  margin-left: auto;
+}
+
+.inline-form {
+  display: inline;
+  margin: 0;
+}
+
+.library-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 820px) {
+  .library-filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .library-delete-form {
+    margin-left: 0;
+  }
+}

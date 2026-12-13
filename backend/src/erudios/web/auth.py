@@ -152,10 +152,11 @@ def verify_csrf(
     csrf_token: str = Form(default=""),
     csrf_cookie: str | None = Cookie(default=None, alias=CSRF_COOKIE),
 ) -> None:
-    """FastAPI dependency: verify CSRF on state-changing form submissions."""
+    """FastAPI dependency: verify CSRF on state-changing form or JSON submissions."""
     if not csrf_cookie or not _verify_csrf_token(csrf_cookie):
         raise HTTPException(status_code=403, detail="Invalid CSRF cookie")
-    if not csrf_token or csrf_token != csrf_cookie:
+    submitted = csrf_token or request.headers.get("x-csrf-token", "")
+    if not submitted or submitted != csrf_cookie:
         raise HTTPException(status_code=403, detail="CSRF token mismatch")
 
 

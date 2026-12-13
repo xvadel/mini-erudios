@@ -3,17 +3,15 @@
 {% block head %}<link rel="stylesheet" href="/static/css/trending.css">{% endblock %}
 {% block content %}
 <div class="page-header">
-  <h1>Trending Content</h1>
-  <div class="window-switcher">
-    <span class="window-label">Window:</span>
+  <div>
+    <h1>Trending Content</h1>
+    <p class="page-subtitle">Popular and fast-rising documents ranked by time-decayed engagement over the <strong>last {{ window }} days</strong> (half-life = 3.0 days).</p>
+  </div>
+  <div class="window-switcher" role="group" aria-label="Trending window">
     <a href="/trending?window=7" class="btn btn-sm {% if window == 7 %}btn-primary{% else %}btn-secondary{% endif %}">7-Day</a>
     <a href="/trending?window=30" class="btn btn-sm {% if window == 30 %}btn-primary{% else %}btn-secondary{% endif %}">30-Day</a>
   </div>
 </div>
-
-<p class="trending-desc">
-  Popular and fast-rising documents ranked by time-decayed engagement over the <strong>last {{ window }} days</strong> (half-life = 3.0 days).
-</p>
 
 {% if topics %}
 <div class="card trending-topics-card">
@@ -32,11 +30,12 @@
 <h2 class="trending-docs-heading">Trending Documents</h2>
 
 {% for doc in docs %}
-<div class="card">
+<article class="card">
   <div class="meta doc-meta-bar">
-    <span class="trending-score-pill">🔥 Score: {{ doc.trending_score }}</span>
+    <span class="trending-score-pill">Score: {{ doc.trending_score }}</span>
     <span class="meta-pill meta-pill-source">{{ doc.source }}</span>
     {% if doc.published_at %}<span class="meta-pill">{{ doc.published_at[:10] }}</span>{% endif %}
+    {% if doc.word_count %}<span class="meta-pill">{{ [1, (doc.word_count // 200)]|max }} min read</span>{% endif %}
   </div>
   <h2 class="trending-doc-title">
     <a href="/doc/{{ doc.id }}">{{ doc.title or "(Untitled)" }}</a>
@@ -46,10 +45,11 @@
     {% for t in doc.topics %}<span class="chip">{{ t }}</span>{% endfor %}
   </div>
   {% endif %}
-</div>
+</article>
 {% else %}
-<div class="card">
-  <p class="trending-empty">No trending activity recorded in the last {{ window }} days.</p>
+<div class="card empty-state">
+  <h2>No trending activity yet</h2>
+  <p>No trending engagement was recorded in the last {{ window }} days. Try switching to the 30-day window.</p>
 </div>
 {% endfor %}
 {% endblock %}

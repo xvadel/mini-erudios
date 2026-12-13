@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}My Library — erudios{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/library.css">{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>My Research Library</h1>
+    <p class="page-subtitle">Manage your uploaded papers, documents, and saved discovered research sources. (Public bookmarks live in <a href="/saved">Saved</a>.)</p>
+  </div>
+  <div class="library-header-actions">
+    <span class="meta-pill">{{ total_all }} items</span>
+    <a href="/chat" class="btn btn-primary btn-sm">Upload in Chat</a>
+  </div>
+</div>
+
+{% if notice %}
+<div class="library-alert library-alert-success" role="status">{{ notice }}</div>
+{% endif %}
+{% if error %}
+<div class="error" role="alert">{{ error }}</div>
+{% endif %}
+
+<div class="card library-filter-card">
+  <form method="get" action="/library" class="library-filter-grid">
+    <div>
+      <label for="lib-q">Search</label>
+      <input id="lib-q" type="text" name="q" value="{{ query or '' }}" placeholder="Search title, source, topic...">
+    </div>
+    <div>
+      <label for="lib-type">Doc Type</label>
+      <select id="lib-type" name="type">
+        <option value="">All Types</option>
+        {% for t in available_types %}
+        <option value="{{ t|lower }}" {% if filter_type == t|lower %}selected{% endif %}>{{ t }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="lib-origin">Origin</label>
+      <select id="lib-origin" name="origin">
+        <option value="">All Origins</option>
+        <option value="upload" {% if filter_origin == 'upload' %}selected{% endif %}>Uploaded Documents</option>
+        <option value="discovered" {% if filter_origin == 'discovered' %}selected{% endif %}>Discovered Sources</option>
+      </select>
+    </div>
+    <div>
+      <label for="lib-status">Status</label>
+      <select id="lib-status" name="status">
+        <option value="">All Statuses</option>
+        {% for st in available_statuses %}
+        <option value="{{ st|lower }}" {% if filter_status == st|lower %}selected{% endif %}>{{ st | replace('_', ' ') }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="library-filter-actions">
+      <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+      {% if query or filter_type or filter_origin or filter_status %}
+      <a href="/library" class="btn btn-secondary btn-sm">Reset</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
+{% if items %}
+<div class="library-list">
+  {% for item in items %}
+  <article class="card library-item-card">
+    <div class="library-item-top">
+      <div class="doc-meta-bar">
+        <span class="shelf-label">{{ item.provenance }}</span>
+        <span class="meta-pill meta-pill-source">{{ item.doc_type }}</span>
+        <span class="meta-pill">{{ item.source }}</span>
+        {% if item.date %}<span class="meta-pill">{{ item.date }}</span>{% endif %}
+        {% if item.file_size_bytes %}
+        <span class="meta-pill">{{ "%.1f"|format(item.file_size_bytes / 1024) }} KiB</span>
+        {% endif %}
+        {% if item.page_count %}<span class="meta-pill">{{ item.page_count }} pages</span>{% endif %}
+        {% if item.word_count %}<span class="meta-pill">{{ item.word_count }} words</span>{% endif %}
+        <span class="chip library-status-chip status-{{ item.analysis_status }}">{{ item.analysis_status | replace('_', ' ') }}</span>
+      </div>
+    </div>
+
+    <h2 class="library-item-title">
+      <a href="/doc/{{ item.doc_id }}">{{ item.title }}</a>
+    </h2>
+
+    {% if item.topics %}
+    <div class="doc-topics">
+      {% for t in item.topics %}<span class="chip">{{ t }}</span>{% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="library-item-actions">
+      <a href="/doc/{{ item.doc_id }}" class="btn btn-secondary btn-sm">Open Document</a>
+      {% if item.has_analysis %}
+      <a href="/chat" class="btn btn-secondary btn-sm">View Analysis in Chat</a>
+      {% endif %}
+      {% if item.external_url %}
+      <a href="{{ item.external_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Original Source ↗</a>
+      {% endif %}
+      <form method="post" action="/library/{{ item.doc_id }}/delete" class="inline-form library-delete-form"
+            onsubmit="return confirm('Delete \'{{ item.title | e }}\' permanently from your library? This removes its extracted text, analysis, and stored file.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+{% if total_pages > 1 %}
+<nav class="library-pagination" aria-label="Library pagination">
+  {% if page > 1 %}
+  <a href="/library?page={{ page - 1 }}&q={{ query|urlencode }}&type={{ filter_type|urlencode }}&origin={{ filter_origin|urlencode }}&status={{ filter_status|urlencode }}" class="btn btn-secondary btn-sm">← Previous</a>
+  {% endif %}
+  <span class="meta-pill">Page {{ page }} of {{ total_pages }} ({{ total_filtered }} matching)</span>
+  {% if page < total_pages %}
+  <a href="/library?page={{ page + 1 }}&q={{ query|urlencode }}&type={{ filter_type|urlencode }}&origin={{ filter_origin|urlencode }}&status={{ filter_status|urlencode }}" class="btn btn-secondary btn-sm">Next →</a>
+  {% endif %}
+</nav>
+{% endif %}
+
+{% else %}
+<div class="card empty-state">
+  {% if total_all == 0 %}
+  <h2>Your Research Library is empty</h2>
+  <p>Upload a PDF, DOCX, or Markdown paper in <a href="/chat">Chat</a> or save discovered research sources to manage them here.</p>
+  {% else %}
+  <h2>No library items match your filters</h2>
+  <p>Try clearing your search or filters to view all {{ total_all }} items. <a href="/library">Reset filters</a></p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

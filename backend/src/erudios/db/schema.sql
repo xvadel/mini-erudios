@@ -138,5 +138,113 @@ CREATE TABLE IF NOT EXISTS doc_contents (
     content         TEXT    NOT NULL DEFAULT ''
 );
 
+-- -------------------------------------------------------------------------
+-- User-uploaded research documents (PDF, DOCX, Markdown)
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS research_uploads (
+    id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id                 INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    doc_id                  TEXT    NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+    original_name           TEXT    NOT NULL,
+    file_ext                TEXT    NOT NULL,
+    file_size_bytes         INTEGER NOT NULL,
+    content_hash            TEXT    NOT NULL,
+    storage_path            TEXT    NOT NULL,
+    page_count              INTEGER,
+    status                  TEXT    NOT NULL DEFAULT 'extracted',
+    analysis_json           TEXT,
+    analysis_error          TEXT,
+    analysis_model          TEXT,
+    analyzed_at             TEXT,
+    selected_topics_json    TEXT    NOT NULL DEFAULT '[]',
+    discovery_objective     TEXT,
+    discovery_queries_json  TEXT    NOT NULL DEFAULT '[]',
+    discovery_instructions  TEXT,
+    conversation_id         INTEGER REFERENCES chat_conversations(id) ON DELETE SET NULL,
+    created_at              TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(user_id, content_hash)
+);
+
+CREATE INDEX IF NOT EXISTS idx_research_uploads_user ON research_uploads(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_research_uploads_doc  ON research_uploads(doc_id);
+
+-- -------------------------------------------------------------------------
+-- Discovered external research sources scoped to user + origin uploaded doc
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS research_discovery_sources (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    origin_doc_id     TEXT    NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+    topic_name        TEXT    NOT NULL,
+    url               TEXT    NOT NULL,
+    title             TEXT    NOT NULL,
+    domain            TEXT    NOT NULL DEFAULT '',
+    source_type       TEXT    NOT NULL DEFAULT 'other',
+    published_at      TEXT,
+    updated_at        TEXT,
+    description       TEXT    NOT NULL DEFAULT '',
+    relevance_reason  TEXT    NOT NULL DEFAULT '',
+    extraction_status TEXT    NOT NULL DEFAULT 'found',
+    extraction_error  TEXT,
+    extracted_text    TEXT    NOT NULL DEFAULT '',
+    word_count        INTEGER NOT NULL DEFAULT 0,
+    content_hash      TEXT    NOT NULL DEFAULT '',
+    saved_doc_id      TEXT    REFERENCES docs(id) ON DELETE SET NULL,
+    save_status       TEXT    NOT NULL DEFAULT 'unsaved',
+    created_at        TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(user_id, origin_doc_id, url)
+);
+
+CREATE INDEX IF NOT EXISTS idx_research_disc_user_origin ON research_discovery_sources(user_id, origin_doc_id);
+CREATE INDEX IF NOT EXISTS idx_research_disc_saved_doc   ON research_discovery_sources(saved_doc_id);
+
+-- -------------------------------------------------------------------------
+-- Dynamic Research Sessions & Unified Academic/Web Results (M6)
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS research_sessions (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id            INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    origin_doc_id      TEXT    REFERENCES docs(id) ON DELETE SET NULL,
+    research_question  TEXT    NOT NULL,
+    main_topic         TEXT    NOT NULL DEFAULT '',
+    dynamic_topics_json TEXT   NOT NULL DEFAULT '[]',
+    queries_json       TEXT    NOT NULL DEFAULT '[]',
+    provider_status_json TEXT  NOT NULL DEFAULT '{}',
+    scholar_url        TEXT    NOT NULL DEFAULT '',
+    created_at         TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS research_session_sources (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id         INTEGER NOT NULL REFERENCES research_sessions(id) ON DELETE CASCADE,
+    user_id            INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider           TEXT    NOT NULL,
+    providers_json     TEXT    NOT NULL DEFAULT '[]',
+    title              TEXT    NOT NULL,
+    url                TEXT    NOT NULL,
+    authors_json       TEXT    NOT NULL DEFAULT '[]',
+    abstract           TEXT    NOT NULL DEFAULT '',
+    year               INTEGER,
+    published_at       TEXT,
+    venue              TEXT    NOT NULL DEFAULT '',
+    doi                TEXT,
+    open_access_url    TEXT,
+    is_open_access     INTEGER NOT NULL DEFAULT 0,
+    source_type        TEXT    NOT NULL DEFAULT 'unknown',
+    peer_review_status TEXT    NOT NULL DEFAULT 'unknown',
+    citation_count     INTEGER,
+    related_topics_json TEXT   NOT NULL DEFAULT '[]',
+    relevance_score    REAL    NOT NULL DEFAULT 0.0,
+    extracted_text     TEXT    NOT NULL DEFAULT '',
+    saved_doc_id       TEXT    REFERENCES docs(id) ON DELETE SET NULL,
+    save_status        TEXT    NOT NULL DEFAULT 'unsaved',
+    retrieved_at       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(session_id, url)
+);
+
+CREATE INDEX IF NOT EXISTS idx_rsess_user ON research_sessions(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_rssrc_session ON research_session_sources(session_id, relevance_score DESC);
+CREATE INDEX IF NOT EXISTS idx_rssrc_saved_doc ON research_session_sources(saved_doc_id);
+
 
 

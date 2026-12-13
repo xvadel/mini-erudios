@@ -1,4 +1,5 @@
-/* Page styles for saved.html */
+/* Page styles for saved.html — M4 Research SaaS Design */
 .saved-empty {
   color: var(--text-secondary);
+  margin: 0;
 }

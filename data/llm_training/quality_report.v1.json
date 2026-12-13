@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-12-13T22:20:48+00:00",
+  "curated_source": "D:\\PROJECTS\\mini-erudios\\data\\llm_training\\curated.v1.jsonl",
+  "eval_isolated": "D:\\PROJECTS\\mini-erudios\\data\\llm_benchmark\\eval_tasks.v1.jsonl",
+  "train_output": "D:\\PROJECTS\\mini-erudios\\data\\llm_training\\train_approved.v1.jsonl",
+  "val_output": "D:\\PROJECTS\\mini-erudios\\data\\llm_training\\val_approved.v1.jsonl",
+  "curated_status_counts": {
+    "approved": 83,
+    "pending_review": 0,
+    "rejected": 0
+  },
+  "pending_candidates_count": 20,
+  "accepted": 83,
+  "rejected": 0,
+  "duplicates_dropped": 0,
+  "near_duplicates_dropped": 0,
+  "eval_leaks_blocked": 0,
+  "counts_by_task": {
+    "topic_classification": 47,
+    "dynamic_topic_discovery": 2,
+    "academic_query_generation": 2,
+    "research_document_analysis": 30,
+    "rag_answer_generation": 2
+  },
+  "counts_by_provenance": {
+    "manual_seed": 10,
+    "manual_authored": 44,
+    "production_derived": 29
+  },
+  "counts_by_review": {
+    "approved": 83
+  },
+  "split_summary": {
+    "seed": 42,
+    "val_ratio": 0.15,
+    "similarity_threshold": 0.7,
+    "groups": 82,
+    "train": 69,
+    "val": 14
+  },
+  "rejected_details": [],
+  "output_path": "D:\\PROJECTS\\mini-erudios\\data\\llm_training\\train_prepared.v1.jsonl"
+}
